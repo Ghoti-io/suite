@@ -10,16 +10,18 @@ plus the host's wine, no privileges and no Windows machine.
 ```
 
 The toolchain image is `ghoti-cross-mingw64:deb13`, which is suite-wide rather
-than per-library; `notes/suite/CONTAINERS.md` section 6 covers the naming and
-where it came from. `notes/suite/WINDOWS-TODO.md` is the list of branches that
-need this treatment and what a real Windows machine has settled.
+than per-library, and is named as the suite names its images:
+`ghoti-<purpose>:<base-or-version>` for a suite-wide toolchain,
+`ghoti-<library>-oracle-<reference>:<version>` for one library's reference, the
+tag always saying what is inside. What only a real Windows machine can settle
+is said in the section of each gate below.
 
-## Why this lives in the workspace and not in the library
+## Why this lives in the suite and not in the library
 
 A library cannot run it. Cross-linking `security` needs **cutil's sources**,
 because three cutil symbols are referenced (`gcu_allocator_default`,
 `gcu_random_from_engine`, `gcu_random_free`), and pkg-config hands out headers
-and a Linux `.so`, not a win64 archive. CONVENTIONS.md's rule that pkg-config
+and a Linux `.so`, not a win64 archive. The suite's rule that pkg-config
 is the only way a library finds another is exactly what stops this from being a
 library target: the alternative is a sibling-checkout path inside a published
 repository, which is the thing that rule forbids. Two repositories are needed
@@ -255,7 +257,7 @@ test pass under wine**: with the flag passed, every probe was wrong on every
 round, so the Windows arm saves the two registers itself and does not rely on
 the flag. And GCC 14 with the MinGW-w64 headers reports `GetCurrentFiber()` as
 `-Werror=array-bounds`; the call is wrapped in a pragma. This is wine, not
-Windows; `notes/suite/WINDOWS-TODO.md` item 12 says what is and is not known.
+Windows: this gate does not say what a Windows machine does.
 
 ## Event loop and sockets: `loop.sh` (cutil, Defiant milestone 1 story 2)
 
@@ -275,8 +277,7 @@ fails.
 What it found: a datagram longer than the buffer is completed twice (an
 immediate `WSAEMSGSIZE` *and* a packet), and a cancel of an operation the OS
 had already finished succeeded. wine also has no message text for
-`WSAEADDRINUSE`. This is wine, not Windows; `notes/suite/WINDOWS-TODO.md` item
-14 says what is and is not known.
+`WSAEADDRINUSE`. This is wine, not Windows: this gate does not say what a Windows machine does.
 
 ## HTTP: `http.sh` (http, Defiant milestone 1 story 3)
 
