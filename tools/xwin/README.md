@@ -390,14 +390,17 @@ program passed, ran at least one test, and the build had no warning; the skips a
 that wine could not start is run again, at most twice, and listed. Like the rest of this directory it imitates MSYS2 and is not
 Windows. On a host without podman: `M1_IN_IMAGE=1 bash /work/suite/tools/xwin/markup-run.sh /w` in the image of
 `Containerfile.wine`, with the mounts `m1-run.sh` has there (suite/tools/xarch/README.md). These are the programs `text-run.sh`
-ran until they moved to markup; it has not been run since.
+ran until they moved to markup. First run since (2026-11-28, markup at 182f4ebc): all 240 programs built without a warning and
+passed, 4,743 of 4,766 tests with 23 skipped, no program retried. The two runs before it found that `testCssAtruleCost`'s
+linearity check could not see a run on a clock that moves in scheduler ticks (`GetProcessTimes`): the run at n read as no time and
+the one at 4n as two ticks. The test now repeats its calls until the clock can see them (markup 182f4ebc).
 
 ## text: the INI tests for win64 (`text-run.sh`, 2026-10-14)
 
 `text-run.sh [scratch]` builds gtest, cutil, unicode, chron, regex and text for win64 the same way, then `text-lib.sh` builds and
 runs text's INI test programs (`TEXT_XWIN_TESTS` widens the pattern) under wine, with the rules above. Until the split it also
-ran the XML, HTML, Encoding, CSS and document-tree programs, which are markup's now (`markup-run.sh`, above). It has not been run
-since it was cut down.
+ran the XML, HTML, Encoding, CSS and document-tree programs, which are markup's now (`markup-run.sh`, above). First run since it
+was cut down (2026-11-28, text's INI sources and tests as at afe7b2ef): the four programs, 214 tests, all passed, none skipped.
 
 ## The shape family's hash on win64: `shape.sh` (shape-family milestone 1, story 2)
 

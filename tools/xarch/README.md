@@ -522,8 +522,14 @@ done
 `GMARK_TEST_SLOWDOWN` (40 by default here, `MARKUP_XARCH_SLOWDOWN`) multiplies the bounds the programs put on their own
 processor time (the seed replays and the linearity tests: qemu-user spends more processor time on the same work, which a
 loaded host does not; the bounds read processor time rather than a wall clock for that reason). `MARKUP_XARCH_FULL=1` also sets
-`GMARK_TEST_FULL`, and `MARKUP_XARCH_TIMEOUT` bounds each program (3600 s). It has not been run since the programs moved; the
-figures below are `text.sh`'s from when they were text's.
+`GMARK_TEST_FULL`, and `MARKUP_XARCH_TIMEOUT` bounds each program (3600 s).
+
+First run since the programs moved (2026-11-28, markup at 987abc4e, the images above with their GCC 14.2.0 cross compilers):
+every one of the 240 programs passed on each target, 4,748 tests on aarch64 (19 skipped), 4,750 on i686 (17 skipped:
+`HtmlSourceMapLimit` ran there, and skipped on the 64-bit targets) and 4,745 on s390x (22 skipped); every skip is listed by name
+in the run's output. A run took 90 to 110 minutes, most of it two programs: `testCssomComputedOom`, 21 to 29 minutes
+(it fails each allocation of a read in turn), and `testEncodingCjk`, 7 to 8. The figures below are `text.sh`'s from when the
+programs were text's.
 
 Under qemu the build took about eight minutes and the tests about half an hour (`testEncodingCjk` alone is seven minutes: it
 sweeps every byte sequence).
@@ -540,7 +546,9 @@ cutil's file layer has the same exposure, which is cutil's to fix.
 `TEXT_XARCH_TESTS` widens the pattern) under qemu-user, with the rules above. Until the split it also ran the XML, HTML,
 Encoding, CSS and document-tree programs, which are markup's now (`markup.sh`, above); the INI programs are the part of text it
 always covered. The images are the same, and the comma-decimal locale it makes is the one the INI number tests ask for.
-`TEXT_XARCH_FULL=1` also sets `GTEXT_TEST_FULL`. It has not been run since it was cut down.
+`TEXT_XARCH_FULL=1` also sets `GTEXT_TEST_FULL`. First run since it was cut down (2026-11-28, text's sources and INI tests as at afe7b2ef, the
+images above, whose cross compilers are GCC 14.2.0): on each of aarch64, i686 and s390x the four programs passed 214
+tests and skipped none, `testIniSweep` taking 70 to 90 seconds under qemu-user and the others a second or less.
 
 ## archive: `archive.sh` and `Containerfile.archive` (archive phase I, 2026-10-20)
 
