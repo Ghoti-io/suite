@@ -379,15 +379,24 @@ same run. Wine's `bcrypt.dll` and sockets are wine's own: none of it says what a
 real Windows machine does.
 
 
-## text: the XML, HTML, Encoding and markup tests for win64 (`text-run.sh`, 2026-10-14)
+## markup: the CSS, CSSOM, HTML, XML, tree, animation and Encoding tests for win64 (`markup-run.sh`)
 
-`text-run.sh [scratch]` is `m1-run.sh` for text: it builds gtest, cutil, unicode, chron, regex, security and text for win64 into a
-prefix in the scratch tree (`m1-lib.sh deps` with `M1_DEPS` set), then `text-lib.sh`, run by `m1-win.sh` in the same image,
-builds the test programs whose names start with `Html`, `Xml`, `Xhtml`, `Encoding`, `Markup` or `Quadratic` with text's own
-Makefile and runs each from the library directory under wine. It exits 0 only if every program passed, ran at least one
-test, and the build had no warning; the skips are listed by name, not asserted. Like the rest of this directory it imitates
-MSYS2 and is not Windows. On a host without podman: `M1_IN_IMAGE=1 bash /work/suite/tools/xwin/text-run.sh /w` in the image of
-`Containerfile.wine`, with the mounts `m1-run.sh` has there (suite/tools/xarch/README.md).
+`markup-run.sh [scratch]` is `m1-run.sh` for markup: it builds gtest, cutil, unicode, chron, regex, security, math, text and
+markup for win64 into a prefix in the scratch tree (`m1-lib.sh deps` with `M1_DEPS` set; text because markup's tests need it),
+then `markup-lib.sh`, run by `m1-win.sh` in the same image, builds every test program of markup (`MARKUP_XWIN_TESTS` is a pattern
+that narrows them) with markup's own Makefile and runs each from the library directory under wine. It exits 0 only if every
+program passed, ran at least one test, and the build had no warning; the skips are listed by name, not asserted, and a program
+that wine could not start is run again, at most twice, and listed. Like the rest of this directory it imitates MSYS2 and is not
+Windows. On a host without podman: `M1_IN_IMAGE=1 bash /work/suite/tools/xwin/markup-run.sh /w` in the image of
+`Containerfile.wine`, with the mounts `m1-run.sh` has there (suite/tools/xarch/README.md). These are the programs `text-run.sh`
+ran until they moved to markup; it has not been run since.
+
+## text: the INI tests for win64 (`text-run.sh`, 2026-10-14)
+
+`text-run.sh [scratch]` builds gtest, cutil, unicode, chron, regex and text for win64 the same way, then `text-lib.sh` builds and
+runs text's INI test programs (`TEXT_XWIN_TESTS` widens the pattern) under wine, with the rules above. Until the split it also
+ran the XML, HTML, Encoding, CSS and document-tree programs, which are markup's now (`markup-run.sh`, above). It has not been run
+since it was cut down.
 
 ## The shape family's hash on win64: `shape.sh` (shape-family milestone 1, story 2)
 

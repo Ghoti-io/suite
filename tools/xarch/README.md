@@ -30,7 +30,7 @@ Run on `sid-gcc16` on 2026-10-14 and passing: `smoke.sh`, `check.sh`,
 `fiber.sh`, `loop.sh`, `lfs.sh`. The runtime/JIT gates now use
 `Containerfile.arm64-jit-gcc16`, a child of that pinned image. The older
 `Containerfile.arm64-jit` and `Containerfile.text` remain GCC 14; `http.sh`,
-`tls.sh` and `text.sh` have not moved. Their earlier results are GCC 14
+`tls.sh`, `text.sh` and `markup.sh` have not moved. Their earlier results are GCC 14
 results, and a GCC 16 `-Werror` finding while moving them is a real finding.
 
 The original image, still used by the scripts above that have not moved:
@@ -496,35 +496,51 @@ complete output under `$RESULTS/failures/<architecture>/<library>-<binary>.log`
 before printing the concise tail to its output. This keeps the failing
 assertions available for triage.
 
-## text: the XML, HTML, Encoding and markup tests for AArch64 and 32-bit x86 (`text.sh`, 2026-10-14)
+## markup: the CSS, CSSOM, HTML, XML, tree, animation and Encoding tests (`markup.sh`)
 
-`text.sh aarch64|i686` cross-builds cutil, unicode, chron, regex, security and text for the target with their own Makefiles, then
-builds and runs, under `qemu-aarch64` or `qemu-i386`, every test program of text whose name starts with `Html`, `Xml`,
-`Xhtml`, `Encoding`, `Markup` or `Quadratic` (43 programs; `TEXT_XARCH_TESTS` changes the pattern). It is the same kind of
-script as `jit-arm64.sh` and shares its rules: every binary's ELF header is read before it runs, a program that passes no
-tests fails, a failure does not stop the others (the list of failures is the last thing printed), and skips are listed by name.
-On i686 it also requires that `HtmlSourceMapLimit` ran and did not skip (the 32-bit limit of the offset map, 128 MiB: 2^27
-bytes; the test feeds that many bytes and one more), and on AArch64 that it skipped. Its image is
-`Containerfile.text` (the arm64-jit image plus `g++-i686-linux-gnu`, a googletest with `gtest_main` for both targets, and `locales`, whose charmaps `text.sh` makes the comma-decimal locale of the CSS number tests from):
+`markup.sh aarch64|i686|s390x` cross-builds cutil, unicode, chron, regex, security, math, text and markup for the target with
+their own Makefiles (text because markup's tests need it; markup's Makefile refuses a test build without it), then builds and runs,
+under `qemu-aarch64`, `qemu-i386` or `qemu-s390x`, every test program of markup (240; `MARKUP_XARCH_TESTS` is a pattern that
+narrows them). These are the programs `text.sh` ran until they moved to markup, and the programs that came with them since
+(animation, the CSS and CSSOM layers, the tree queries). It shares `jit-arm64.sh`'s rules: every binary's ELF header is read
+before it runs, a program that passes no tests fails, a failure does not stop the others (the list of failures is the last
+thing printed), and skips are listed by name. On i686 it also requires that `HtmlSourceMapLimit` ran and did not skip (the
+32-bit limit of the offset map, 128 MiB: 2^27 bytes; the test feeds that many bytes and one more), and on the 64-bit targets
+that it skipped. The images are `text.sh`'s: `Containerfile.text` for aarch64 and i686 (the arm64-jit image plus
+`g++-i686-linux-gnu`, a googletest with `gtest_main` for both targets, and `locales`, whose charmaps the script makes the
+comma-decimal locale of the CSS number tests from) and `Containerfile.text-be` for s390x:
 
 ```bash
 docker build -t localhost/ghoti-xarch-text:deb13-gxx14-gtest-main-locales -f suite/tools/xarch/Containerfile.text suite/tools/xarch
-for a in aarch64 i686; do      # WS holds libs/ (cutil security unicode chron regex text) and suite/
+for a in aarch64 i686; do      # WS holds libs/ (cutil security unicode chron regex math text markup) and suite/
   mkdir -p "$SCRATCH/$a"
   docker run --rm --memory 10g --cpus=6 -v "$WS:/work:ro" -v "$SCRATCH/$a:/scratch" \
-      localhost/ghoti-xarch-text:deb13-gxx14-gtest-main-locales bash -c "JOBS=6 bash /work/suite/tools/xarch/text.sh $a"
+      localhost/ghoti-xarch-text:deb13-gxx14-gtest-main-locales bash -c "JOBS=6 bash /work/suite/tools/xarch/markup.sh $a"
 done
 ```
 
-Under qemu the build takes about eight minutes and the tests about half an hour (`testEncodingCjk` alone is seven minutes: it
-sweeps every byte sequence). `GTEXT_TEST_SLOWDOWN` (40 by default here) multiplies the one wall-clock bound in the programs,
-`testEncodingFuzzSeeds`' replay, which qemu-user runs in 74 s against its 60 s; `TEXT_XARCH_FULL=1` also sets `GTEXT_TEST_FULL`.
+`GMARK_TEST_SLOWDOWN` (40 by default here, `MARKUP_XARCH_SLOWDOWN`) multiplies the bounds the programs put on their own
+processor time (the seed replays and the linearity tests: qemu-user spends more processor time on the same work, which a
+loaded host does not; the bounds read processor time rather than a wall clock for that reason). `MARKUP_XARCH_FULL=1` also sets
+`GMARK_TEST_FULL`, and `MARKUP_XARCH_TIMEOUT` bounds each program (3600 s). It has not been run since the programs moved; the
+figures below are `text.sh`'s from when they were text's.
+
+Under qemu the build took about eight minutes and the tests about half an hour (`testEncodingCjk` alone is seven minutes: it
+sweeps every byte sequence).
 
 **What the first i686 run found** (two defects of the tests, one of the library's build): a 32-bit program without
 `_FILE_OFFSET_BITS=64` gets `EOVERFLOW` from `readdir()` and `stat()` on a file system with large inode numbers, which
-the build host's had, so the tests that list a corpus directory saw no files; text's Makefile now defines it
-(`LFS_FLAGS`); two tests (`(size_t)1 << 40`) did not compile with a 32-bit `size_t` and now use the type's own width.
+the build host's had, so the tests that list a corpus directory saw no files; the Makefile defines it (`LFS_FLAGS`, in text
+and now in markup); two tests (`(size_t)1 << 40`) did not compile with a 32-bit `size_t` and now use the type's own width.
 cutil's file layer has the same exposure, which is cutil's to fix.
+
+## text: the INI tests (`text.sh`, 2026-10-14)
+
+`text.sh aarch64|i686|s390x` cross-builds cutil, unicode, chron, regex and text and runs text's INI test programs (4;
+`TEXT_XARCH_TESTS` widens the pattern) under qemu-user, with the rules above. Until the split it also ran the XML, HTML,
+Encoding, CSS and document-tree programs, which are markup's now (`markup.sh`, above); the INI programs are the part of text it
+always covered. The images are the same, and the comma-decimal locale it makes is the one the INI number tests ask for.
+`TEXT_XARCH_FULL=1` also sets `GTEXT_TEST_FULL`. It has not been run since it was cut down.
 
 ## archive: `archive.sh` and `Containerfile.archive` (archive phase I, 2026-10-20)
 
@@ -743,7 +759,7 @@ podman run --rm -v "$PWD:/work:ro,z" -v /tmp/xvector:/scratch:z \
   bash /work/suite/tools/xarch/vector.sh s390x
 ```
 
-The images are those of `text.sh` (`Containerfile.text`, `Containerfile.text-be`).
+The images are those of `text.sh` and `markup.sh` (`Containerfile.text`, `Containerfile.text-be`).
 `VECTOR_XARCH_TESTS` selects test programs by name (default all) and
 `VECTOR_XARCH_TIMEOUT` bounds each. aarch64 and i686 are qemu-user, not
 hardware; s390x is the big-endian target.
