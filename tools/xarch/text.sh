@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: LGPL-3.0-only
 #
-# The text library's Phase 3 test programs (XML, HTML, Encoding Standard, markup tree) for a
-# foreign target, run under qemu-user.
+# The text library's INI test programs for a foreign target, run under qemu-user. (The XML, HTML,
+# Encoding Standard, CSS and document tree programs this script also ran are markup's now, and
+# markup.sh runs them.)
 #
 #   text.sh aarch64      AArch64 (64-bit, little-endian), qemu-aarch64
 #   text.sh i686         32-bit x86 (32-bit size_t), qemu-i386
@@ -15,15 +16,12 @@
 #     ghoti-xarch-text:deb13-gxx14-gtest-main-locales bash /work/suite/tools/xarch/text.sh i686
 #
 # What it does: checks that a binary of the target is a binary of the target (ELF header, by two
-# readers) before it runs one; builds cutil, unicode, chron, regex, security, math and text for the target into a
+# readers) before it runs one; builds cutil, unicode, chron, regex and text for the target into a
 # prefix of its own in the scratch directory (cutil's float.h is made by running its generator under
-# qemu); builds every test program whose name matches $TEXT_XARCH_TESTS (default: Html, Xml, Xhtml,
-# Encoding, Markup, Quadratic, Css, Ini) and runs each with GTEXT_TEST_FULL=$TEXT_XARCH_FULL (default 0), a
-# time limit each (TEXT_XARCH_TIMEOUT, default 3600 s).  Every failure is reported at the end with the
-# program's name; a program that passes no tests is a failure; skips are listed by name.  On i686 it
-# also requires that the 32-bit source-map limit test (HtmlSourceMapLimit) ran and did not skip, and on
-# AArch64 that it skipped (64-bit size_t: the limit is unreachable).  Exit status: 0 only if everything
-# built and passed.
+# qemu); builds every test program whose name matches $TEXT_XARCH_TESTS (default: Ini) and runs each
+# with GTEXT_TEST_FULL=$TEXT_XARCH_FULL (default 0), a time limit each (TEXT_XARCH_TIMEOUT, default
+# 3600 s).  Every failure is reported at the end with the program's name; a program that passes no
+# tests is a failure; skips are listed by name.  Exit status: 0 only if everything built and passed.
 set -u
 set -o pipefail
 
@@ -37,13 +35,13 @@ esac
 WORK="${WORK:-/work}"
 S="${SCRATCH:-/scratch}/$ARCH"
 JOBS="${JOBS:-$(nproc)}"
-FILTER="${TEXT_XARCH_TESTS:-^test(Html|Xml|Xhtml|Encoding|Markup|Quadratic|Css|Ini)}"
+FILTER="${TEXT_XARCH_TESTS:-^testIni}"
 FULL="${TEXT_XARCH_FULL:-0}"
 TMO="${TEXT_XARCH_TIMEOUT:-3600}"
 P="$S/prefix"
 SRC="$S/src"
 mkdir -p "$P" "$SRC" "$S/shim"
-STACK="cutil unicode chron regex security math text"
+STACK="cutil unicode chron regex text"
 
 fail() { printf '\ntext.sh: FAIL: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
@@ -130,10 +128,10 @@ targets=()
 for n in $sel; do targets+=("build/linux/release/apps/$n"); done
 mk text -k -j"$JOBS" "${targets[@]}" > "$S/build-tests.log" 2>&1 || { grep -a -E " error|Error [0-9]" "$S/build-tests.log" | head -40 >&2; fail "the test programs did not build ($S/build-tests.log)"; }
 
-heading "Running ($ARCH, GTEXT_TEST_FULL=${FULL}, GTEXT_TEST_SLOWDOWN=${TEXT_XARCH_SLOWDOWN:-40})"
+heading "Running ($ARCH, GTEXT_TEST_FULL=${FULL})"
 dir="$SRC/text/build/linux/release/apps"
-# A target under emulation cannot run localedef, and the CSS number tests need a locale whose decimal separator is a comma and fail, not
-# skip, without one (tests/test-css-oom.cpp). The locale is made here, with the host's own localedef, and handed to the tests as LOCPATH:
+# A target under emulation cannot run localedef, and the INI number tests ask for a locale whose decimal separator is a comma
+# (tests/test-ini.cpp). The locale is made here, with the host's own localedef, and handed to the tests as LOCPATH:
 # the files are the same for any target of the same byte order. localedef needs the charmaps of glibc's locales package, which the images of
 # Containerfile.text and Containerfile.text-be install; with an image that lacks them TEXT_XARCH_LOCPATH names a directory that holds one made elsewhere
 # (a de_DE.UTF-8 directory from any host with localedef and the charmaps).
@@ -145,17 +143,15 @@ if [ ! -e "$LOC/de_DE.UTF-8/LC_NUMERIC" ] && command -v localedef >/dev/null 2>&
   ENDIAN=--little-endian; [ "$ARCH" = s390x ] && ENDIAN=--big-endian
   env -u LD_PRELOAD -u LD_LIBRARY_PATH localedef -c $ENDIAN -i de_DE -f UTF-8 "$LOC/de_DE.UTF-8" > "$S/localedef.log" 2>&1
 fi
-[ -e "$LOC/de_DE.UTF-8/LC_NUMERIC" ] || { say "text.sh: no de_DE.UTF-8 locale ($LOC), so the tests that need a comma locale will fail; set TEXT_XARCH_LOCPATH to a directory that has one"; tail -3 "$S/localedef.log" 2>/dev/null; }
+[ -e "$LOC/de_DE.UTF-8/LC_NUMERIC" ] || { say "text.sh: no de_DE.UTF-8 locale ($LOC), so the tests that ask for a comma locale cannot use one; set TEXT_XARCH_LOCPATH to a directory that has one"; tail -3 "$S/localedef.log" 2>/dev/null; }
 fails=(); total=0; ran=0; skips=()
-limit_ran=0; limit_skipped=0
 for n in $sel; do
   bin="$dir/$n"
   [ -x "$bin" ] || { fails+=("$n: not built"); continue; }
   elf_ok "$bin" || fail "$bin is not a $ARCH binary: refusing to run it as one"
   start=$(date +%s)
-  # GTEXT_TEST_FULL is read by its presence, so it is set only when asked for; the emulator's slowness is declared to the one
-  # test that reads a clock (testEncodingFuzzSeeds).
-  envs=(LD_LIBRARY_PATH="$P/lib/ghoti.io:$dir" GTEXT_TEST_SLOWDOWN="${TEXT_XARCH_SLOWDOWN:-40}" LOCPATH="$LOC")
+  # GTEXT_TEST_FULL is read by its presence, so it is set only when asked for.
+  envs=(LD_LIBRARY_PATH="$P/lib/ghoti.io:$dir" LOCPATH="$LOC")
   [ "$FULL" = 1 ] && envs+=(GTEXT_TEST_FULL=1)
   out=$(cd "$SRC/text" && run_env "${envs[@]}" -- "$bin" 2>&1)
   rc=$?
@@ -170,18 +166,11 @@ for n in $sel; do
   if [ "$passed" -eq 0 ]; then fails+=("$n: exit 0 having passed no tests"); printf '  %-30s PASSED NOTHING\n' "$n"; continue; fi
   total=$((total + passed)); ran=$((ran + 1))
   while IFS= read -r line; do skips+=("$n: ${line#\[  SKIPPED \] }"); done < <(printf '%s\n' "$out" | grep -E '^\[  SKIPPED \] [A-Za-z0-9_/]+\.[A-Za-z0-9_/]+$')
-  printf '%s\n' "$out" | grep -qE '^\[       OK \] HtmlSourceMapLimit\.' && limit_ran=1
   printf '  %-30s %5s passed  %5ss\n' "$n" "$passed" "$secs"
 done
 say ""
 say "$ran programs, $total tests passed on $ARCH; ${#skips[@]} skipped:"
 for s in "${skips[@]+"${skips[@]}"}"; do say "  - $s"; done
-printf '%s\n' "${skips[@]+"${skips[@]}"}" | grep -q 'HtmlSourceMapLimit\.' && limit_skipped=1
-if [ "$WORD" = 32 ]; then
-  [ "$limit_ran" = 1 ] && [ "$limit_skipped" = 0 ] || fails+=("HtmlSourceMapLimit did not run (and pass) on a 32-bit size_t")
-else
-  [ "$limit_skipped" = 1 ] || fails+=("HtmlSourceMapLimit did not skip on a 64-bit size_t")
-fi
 if [ ${#fails[@]} -gt 0 ]; then
   say ""; say "FAILURES (${#fails[@]}):"
   for f in "${fails[@]}"; do say "  $f"; done
