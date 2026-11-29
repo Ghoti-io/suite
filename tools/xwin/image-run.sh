@@ -21,7 +21,8 @@ fi
 mkdir -p "$W/logs"
 LIBS="cutil security compress color image"
 for l in $LIBS; do
-  rsync -a --exclude build --exclude .git "$SRC/libs/$l/" "$W/$l/" || exit 2
+  # /build, anchored: a bare "build" also drops image's tests/tools/*/build, the oracle tools test-inputs made.
+  rsync -a --exclude /build --exclude .git "$SRC/libs/$l/" "$W/$l/" || exit 2
 done
 [ -d "$W/image/tests/data/tiff-corpus" ] || { echo "image-run: image's test inputs are missing: run make test-inputs in it first" >&2; exit 2; }
 in_container() { "$HERE/m1-win.sh" "$W" "$@"; }

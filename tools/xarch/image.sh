@@ -122,7 +122,8 @@ say "  probe: $ARCH ELF, $ENDIAN-endian, size_t is $((WORD / 8)) bytes under $QE
 heading "Building the stack for $ARCH into $P"
 for lib in $STACK; do
   mkdir -p "$SRC/$lib"
-  rsync -a --exclude build --exclude .git "$WORK/libs/$lib/" "$SRC/$lib/" || fail "could not copy $lib"
+  # /build, anchored: a bare "build" also drops image's tests/tools/*/build, the oracle tools test-inputs made.
+  rsync -a --exclude /build --exclude .git "$WORK/libs/$lib/" "$SRC/$lib/" || fail "could not copy $lib"
 done
 [ -d "$SRC/image/tests/data/tiff-corpus" ] && [ -f "$SRC/image/third_party/rfc6386/rfc6386.txt" ] \
   || fail "image's test inputs are not in the checkout: run make test-inputs in it first"
