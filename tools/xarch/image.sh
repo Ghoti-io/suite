@@ -71,7 +71,8 @@ elf_ok() { # path
     i686)    [[ "$re" == *"Intel 80386"* && "$fe" == *"Intel i386"* ]] ;;
     s390x)   [[ "$re" == *"IBM S/390"* && "$fe" == *"IBM S/390"* && "$fe" == *"MSB"* ]] ;;
     powerpc) [[ "$re" == *"PowerPC"* && "$re" != *"PowerPC64"* && "$fe" == *"PowerPC"* && "$fe" == *"MSB"* ]] ;;
-    sparc64) [[ "$re" == *"SPARC"* && "$fe" == *"SPARC"* && "$fe" == *"MSB"* ]] ;;
+    # readelf names the machine "Sparc v9" (binutils' spelling), file "SPARC V9".
+    sparc64) [[ ( "$re" == *"Sparc v9"* || "$re" == *"SPARC v9"* ) && "$fe" == *"SPARC V9"* && "$fe" == *"MSB"* ]] ;;
   esac
 }
 
