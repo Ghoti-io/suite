@@ -24,11 +24,17 @@
 # A comma-decimal locale in the target's byte order is made with the host's localedef (IMAGE_XARCH_LOCPATH names one made
 # elsewhere when the image has no charmaps).
 #
-# What it cannot run: the comparisons against the pinned reference decoders need a container engine, and this image
-# has none, so GIMG_ORACLE_REQUIRED=0 turns each reference's sentinel into a skip, and the Python verifiers of
+# What it cannot run here: the comparisons against the pinned reference decoders need a container engine, and this
+# image has none, so GIMG_ORACLE_REQUIRED=0 turns each reference's sentinel into a skip, and the Python verifiers of
 # `make test` (which read the written files back with outside decoders) are not run.  Every skip is listed by name.
 # A program that passes no tests is a failure, and a failure does not stop the others.  Exit status: 0 only if
 # everything built and every program passed.
+#
+# IMAGE_XARCH_STAGE=1 builds and checks the same way and then runs nothing: it leaves, in the scratch directory, what
+# image-host.sh needs to run every program and every verifier on a machine that has the container engine but neither
+# the cross compiler nor qemu - this image's qemu (statically linked), the target's sysroot, the locale, and the
+# SHA-256 of every program, tool and library it built.  Mount the scratch directory at the path the other machine
+# will see it at (SCRATCH=that path): the programs carry absolute paths to their data and an rpath to the prefix.
 set -u
 set -o pipefail
 
@@ -45,6 +51,7 @@ WORK="${WORK:-/work}"
 S="${SCRATCH:-/scratch}/image-$ARCH"
 JOBS="${JOBS:-$(nproc)}"
 FILTER="${IMAGE_XARCH_TESTS:-^test}"
+STAGE="${IMAGE_XARCH_STAGE:-0}"
 TMO="${IMAGE_XARCH_TIMEOUT:-5400}"
 P="$S/prefix"
 SRC="$S/src"
@@ -171,6 +178,42 @@ grep -E -q '\(BIND_NOW\)|\(FLAGS\).*BIND_NOW|\(FLAGS_1\).*NOW' <<<"$dyn" && say 
 grep -E -q ' (UND|[0-9]+) __stack_chk_fail(_local)?(@| |$)' <<<"$syms" && say "  calls __stack_chk_fail" || { say "  no __stack_chk_fail reference"; hard=1; }
 chk=$(awk '$7 == "UND" && $8 ~ /^__[a-z0-9_]+_chk(@|$)/ {sub(/@.*/, "", $8); print $8}' <<<"$dsyms" | sort -u | tr '\n' ' ')
 [ -n "$chk" ] && say "  fortified calls: $chk" || { say "  no __*_chk reference"; hard=1; }
+
+if [ "$STAGE" = 1 ]; then
+  heading "Staging for image-host.sh ($ARCH)"
+  [ $hard -eq 0 ] || fail "the library lacks hardening its flags ask for"
+  H="$S/host"
+  rm -rf "$H"; mkdir -p "$H/tools" "$S/locale"
+  q=$(command -v "$QEMU") || fail "no $QEMU here"
+  case "$(file -b "$q")" in *static*) ;; *) fail "$q is not statically linked, so it cannot run on another machine" ;; esac
+  cp "$q" "$H/qemu" || fail "could not copy $q"
+  rsync -a "$SYSROOT/" "$H/sysroot/" || fail "could not copy $SYSROOT"
+  if [ "$LOC" != "$S/locale" ] && [ -e "$LOC/de_DE.UTF-8/LC_NUMERIC" ]; then
+    rsync -a "$LOC/de_DE.UTF-8" "$S/locale/" || fail "could not copy the locale"
+  fi
+  cp "$S/probe" "$H/probe"
+  for t in $sel; do
+    [ -x "$LIBDIR/$t" ] || fail "$t did not build"
+    elf_ok "$LIBDIR/$t" || fail "$LIBDIR/$t is not a $ARCH binary"
+  done
+  for t in resample_tool dump_ico_raster dump_webp_raster; do
+    mk image "$APPS/$t" >> "$S/logs/build-image.log" 2>&1 || fail "$t did not build"
+    elf_ok "$LIBDIR/$t" || fail "$LIBDIR/$t is not a $ARCH binary"
+  done
+  ident=$(sed -n 's/^cc: [^=]* = [^ ]* //p' "$SRC/image/build/linux/release/objects/.flags")
+  [ -n "$ident" ] || fail "the flag stamp records no compiler"
+  {
+    printf 'ARCH=%q\nTRIPLE=%q\nWORD=%q\nENDIAN=%q\nP=%q\nSRC=%q\nLIBDIR=%q\n' \
+      "$ARCH" "$TRIPLE" "$WORD" "$ENDIAN" "$P" "$SRC" "$LIBDIR"
+    printf 'LOC=%q\nSEL=%q\nCOMPILER=%q\n' "$S/locale" "$(echo $sel)" "$ident"
+  } > "$H/env"
+  ( cd "$S" && find host/qemu host/probe "${LIBDIR#$S/}" prefix/lib -type f -print0 | sort -z | xargs -0 sha256sum ) > "$H/manifest.sha256" \
+    || fail "could not take the manifest"
+  say "  qemu $(basename "$q") ($(stat -c %s "$H/qemu") bytes, static), sysroot $SYSROOT, $(wc -l < "$H/manifest.sha256") files in the manifest"
+  say "  compiler: $ident"
+  say "image.sh $ARCH: staged in $H; run image-host.sh $S where the container engine is"
+  exit 0
+fi
 
 heading "Running image's tests ($ARCH)"
 fails=(); total=0; ran=0; skips=()
