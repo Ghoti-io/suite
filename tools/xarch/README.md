@@ -636,6 +636,39 @@ conformance run; on the 64-bit ones also core's four fiber tests, nine
 scheduler tests, `Templates.DeepTreeOnTheSmallestFiber`, and the Postgres
 suites, which run only under `make test-*-postgres`.
 
+## image: every test program for a foreign target (`image.sh`)
+
+`image.sh i686|s390x|powerpc|sparc64` cross-builds cutil, security, compress, color and image with their own Makefiles and
+the cross GCC 16 of `Containerfile.archive`, reads the hardening back from the built library (RELRO, BIND_NOW, the stack
+canary, glibc's checked calls), then builds and runs, under qemu-user, every test program of image (`IMAGE_XARCH_TESTS`
+narrows them; `IMAGE_XARCH_TIMEOUT` bounds each, 5400 s). It shares `jit-arm64.sh`'s rules: every binary's ELF header is read
+before it runs, a program that passes no tests fails, a failure does not stop the others, and skips are listed by name. The
+checkout must hold image's fetched and generated test inputs (`make test-inputs` run in it). The comparisons against image's
+pinned reference decoders need a container engine, which the image has not, so `GIMG_ORACLE_REQUIRED=0` turns each
+reference's sentinel into a skip and the Python verifiers of `make test` are not run: what is left is every test that needs
+no outside decoder. A comma-decimal locale in the target's byte order is made with the host's `localedef` and handed over as
+`LOCPATH`; the archive image has no charmaps, so `IMAGE_XARCH_LOCPATH` names a `de_DE.UTF-8` made elsewhere (`localedef -c
+--big-endian -i de_DE -f UTF-8 DIR/de_DE.UTF-8`, or `--little-endian`).
+
+```bash
+podman run --rm -v "$PWD:/work:ro,z" -v /tmp/ximage:/scratch:z -e IMAGE_XARCH_LOCPATH=/work/locale/big \
+  localhost/ghoti-xarch-archive:sid-gcc16-gtest bash /work/suite/tools/xarch/image.sh s390x
+```
+
+First runs (2026-11-29, image's library and tests as they compile for these targets at a0d99c31, the cross GCC 16.2.0 of the archive image):
+all 78 programs passed on each target, 1,487 tests on i686 (24 skipped) and 1,488 on s390x (23 skipped). The 23 are the
+oracle tests (four `*OracleIsReachable` sentinels and nineteen comparisons in `testJpeg_encode`, `testJpeg_load`,
+`testTiff_logluv` and `testTiff_oracle`); the 24th, on i686 only, is `TiffDecode.AStripOffsetPastFourGigabytesIsRead`, which
+has no stream past 4 GiB to read with a 32-bit `size_t` (the refusal of such an offset there is
+`TiffCorrupt.ABlockPastFourGigabytesIsOutsideTheFile`). The library read back with RELRO, BIND_NOW, the stack canary
+(`__stack_chk_fail_local` on i686) and `__memcpy_chk`/`__memset_chk` on both. The runs before found, on i686, that the test
+objects were compiled without gtest's cflags, that a 32-bit `off_t` made every fixture sweep see no files (`readdir`
+`EOVERFLOW`), that x87 rounding moved a nearest-neighbour sample, that the TIFF loader wrapped a 64-bit block offset past 4 GiB
+to a small one and the BMP loader answered a lying header LIMIT where 64 bits answers CORRUPT, and six tests that assumed a
+64-bit `size_t`; on s390x, four PNG tests that read 16-bit samples as little-endian bytes (the decoder was right) and the comma
+locale, which a little-endian `localedef` cannot make for a big-endian reader. All fixed in image. powerpc and sparc64 have
+not been run.
+
 ## The shape family's cross-target gates: `shape.sh` (shape-family milestone 1, story 2)
 
 The shape libraries (`math`, `shape-geometry`, `shape-scene`, `shape-cpu`) must

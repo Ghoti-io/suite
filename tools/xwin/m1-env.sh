@@ -70,7 +70,7 @@ unset CPATH LIBRARY_PATH
 # The runtime DLLs MSYS2 has in /mingw64/bin, next to the libraries' own DLLs in
 # the prefix, and the wine-side PATH that finds them.
 mkdir -p $WPREFIX/bin
-for d in libwinpthread-1.dll libgcc_s_seh-1.dll libstdc++-6.dll; do
+for d in libwinpthread-1.dll libgcc_s_seh-1.dll libstdc++-6.dll libssp-0.dll; do
   f=$(find /usr/lib/gcc/x86_64-w64-mingw32 /usr/x86_64-w64-mingw32 -name $d 2>/dev/null | head -1)
   [ -n "$f" ] && cp -u "$f" $WPREFIX/bin/
 done

@@ -402,6 +402,25 @@ runs text's INI test programs (`TEXT_XWIN_TESTS` widens the pattern) under wine,
 ran the XML, HTML, Encoding, CSS and document-tree programs, which are markup's now (`markup-run.sh`, above). First run since it
 was cut down (2026-11-28, text's INI sources and tests as at afe7b2ef): the four programs, 214 tests, all passed, none skipped.
 
+## image: every test program for win64 (`image-run.sh`)
+
+`image-run.sh [scratch]` builds gtest, cutil, security, compress and color for win64 into a prefix in the scratch tree
+(`m1-lib.sh deps` with `M1_DEPS` set), then `image-lib.sh`, run by `m1-win.sh` in the same image, builds image's library
+and every test program (`IMAGE_XWIN_TESTS` narrows them; `IMAGE_XWIN_TIMEOUT` bounds each) with image's own Makefile and
+runs each from the library directory under wine. image's checkout must hold its fetched and generated test inputs (`make
+test-inputs` run in it). The comparisons against image's pinned reference decoders need a container engine, so
+`GIMG_ORACLE_REQUIRED=0` turns each reference's sentinel into a skip and the Python verifiers of `make test` are not run; the
+skips are listed by name. It prints the DLLs a test program imports and where each was found, because a missing one ends
+every program before `main` with `STATUS_DLL_NOT_FOUND`, which an 8-bit exit status shows as 53. It exits 0 only if every
+program passed, ran at least one test, and the build had no warning. On a host without podman: `M1_IN_IMAGE=1 bash
+/work/suite/tools/xwin/image-run.sh /w` in the image of `Containerfile.wine`, with the mounts `m1-run.sh` has there.
+
+First runs (2026-11-29, image at a0d99c31): all 78 programs built without a warning and passed, 1,488 of 1,511 tests, the 23
+skipped being the oracle tests. The runs before found that `test_tiff_decode.cpp` (mmap) and `test_webp.cpp` (`mkdir` with a
+mode) did not compile, that every program died before `main` with status 53 because `-fstack-protector-strong` makes MinGW
+programs and DLLs import `libssp-0.dll`, which `m1-env.sh` did not copy (it does now, beside `libgcc_s_seh-1.dll` and
+`libstdc++-6.dll`, as MSYS2 has it in `/mingw64/bin`), and that one test was compiled out on Windows and so ran nowhere there.
+
 ## The shape family's hash on win64: `shape.sh` (shape-family milestone 1, story 2)
 
 `suite/tools/xwin/shape.sh` builds `suite/tools/xarch/shape-hash-probe.c`
