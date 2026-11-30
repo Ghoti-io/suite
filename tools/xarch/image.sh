@@ -201,6 +201,14 @@ if [ "$STAGE" = 1 ]; then
     mk image "$APPS/$t" >> "$S/logs/build-image.log" 2>&1 || fail "$t did not build"
     elf_ok "$LIBDIR/$t" || fail "$LIBDIR/$t is not a $ARCH binary"
   done
+  # The examples are among what test-run checks for (TEST_RUN_ARTIFACTS), so image-host.sh's test-run-check refuses a
+  # tree without them.
+  exs=$(echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -C "$SRC/image" -f Makefile -f - "${CROSS[@]}" PREFIX="$P" print-EXAMPLES 2>/dev/null)
+  [ -n "$exs" ] || fail "make names no examples"
+  for e in $exs; do
+    mk image "$e" >> "$S/logs/build-image.log" 2>&1 || fail "$e did not build"
+    elf_ok "$SRC/image/$e" || fail "$e is not a $ARCH binary"
+  done
   ident=$(sed -n 's/^cc: [^=]* = [^ ]* //p' "$SRC/image/build/linux/release/objects/.flags")
   [ -n "$ident" ] || fail "the flag stamp records no compiler"
   {

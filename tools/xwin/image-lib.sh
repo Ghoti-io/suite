@@ -33,6 +33,11 @@ APPS=build/win64/release/apps
 # test-run-check refuses a build without them.
 targets="all $APPS/resample_tool.exe $APPS/dump_ico_raster.exe $APPS/dump_webp_raster.exe"
 for n in $sel; do targets="$targets $APPS/$n.exe"; done
+# The examples are among what test-run checks for (TEST_RUN_ARTIFACTS), so image-host.sh's test-run-check refuses a
+# tree without them.
+exs=$(echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -f Makefile -f - PREFIX=$P print-EXAMPLES 2>/dev/null)
+[ -n "$exs" ] || { echo "make names no examples"; exit 2; }
+targets="$targets $exs"
 make -k -j8 PREFIX=$P $targets > /w/logs/image.tests.build.log 2>&1
 rc_build=$?
 echo "built $(wc -w <<<"$sel") programs requested (make exit $rc_build)"
