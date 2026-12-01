@@ -75,6 +75,11 @@ INPUT                  = suite/suite.md \
                          libs/text/documentation \
                          libs/text/examples \
                          libs/text/CONTRIBUTING.md \
+                         libs/markup/include \
+                         libs/markup/src \
+                         libs/markup/documentation \
+                         libs/markup/examples \
+                         libs/markup/CONTRIBUTING.md \
                          libs/color/include \
                          libs/color/src \
                          libs/color/documentation \
@@ -101,11 +106,31 @@ INPUT                  = suite/suite.md \
                          libs/shape-cpu/src \
                          libs/shape-cpu/documentation \
                          libs/shape-cpu/CONTRIBUTING.md \
+                         libs/shape-dxf/include \
+                         libs/shape-dxf/src \
+                         libs/shape-dxf/documentation \
+                         libs/shape-dxf/examples \
+                         libs/shape-dxf/CONTRIBUTING.md \
                          libs/font/include \
                          libs/font/src \
                          libs/font/documentation \
                          libs/font/examples \
                          libs/font/CONTRIBUTING.md \
+                         libs/layout-inline/include \
+                         libs/layout-inline/src \
+                         libs/layout-inline/documentation \
+                         libs/layout-inline/examples \
+                         libs/layout-inline/CONTRIBUTING.md \
+                         libs/layout/include \
+                         libs/layout/src \
+                         libs/layout/documentation \
+                         libs/layout/examples \
+                         libs/layout/CONTRIBUTING.md \
+                         libs/layout-paint/include \
+                         libs/layout-paint/src \
+                         libs/layout-paint/documentation \
+                         libs/layout-paint/examples \
+                         libs/layout-paint/CONTRIBUTING.md \
                          libs/vector/include \
                          libs/vector/src \
                          libs/vector/documentation \
@@ -153,6 +178,11 @@ INPUT                  = suite/suite.md \
                          libs/lang-tang/include \
                          libs/lang-tang/documentation \
                          libs/lang-tang/CONTRIBUTING.md \
+                         libs/lang-ecmascript/include \
+                         libs/lang-ecmascript/src \
+                         libs/lang-ecmascript/documentation \
+                         libs/lang-ecmascript/examples \
+                         libs/lang-ecmascript/CONTRIBUTING.md \
                          libs/lang-wasm/include \
                          libs/lang-wasm/documentation \
                          libs/lang-wasm/CONTRIBUTING.md \

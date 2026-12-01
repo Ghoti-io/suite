@@ -1,4 +1,4 @@
-@page model Model
+@page model_library Model
 
 - @subpage model_reference "Reference"
 - @subpage md_libs_2model_2documentation_2development "Development"

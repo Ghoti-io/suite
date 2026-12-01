@@ -1,4 +1,4 @@
-@page text Text
+@page text_library Text
 
 - @subpage text_reference "Reference"
 - @subpage text_examples "Examples"
