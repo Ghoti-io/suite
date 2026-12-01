@@ -16,7 +16,7 @@
 #     ghoti-xarch-archive:sid-gcc16-gtest bash /work/suite/tools/xarch/image.sh s390x
 #
 # What it does: checks that a binary of the target is a binary of the target (ELF header, by two readers) before it
-# runs one; builds cutil, security, compress and color for the target into a prefix in the scratch directory (cutil's
+# runs one; builds cutil, security, compress, math and color for the target into a prefix in the scratch directory (cutil's
 # float.h is made by running its generator under qemu), then image's library and every test program
 # (IMAGE_XARCH_TESTS selects by name, default all) with image's own Makefile, and runs each program from the library's
 # directory.  The library's hardening is read back from the built object (RELRO, BIND_NOW, the stack canary).
@@ -57,7 +57,7 @@ P="$S/prefix"
 SRC="$S/src"
 mkdir -p "$P" "$SRC" "$S/shim" "$S/logs"
 # suite/libraries.txt order, up to image.
-STACK="cutil security compress color image"
+STACK="cutil security compress math color image"
 
 fail() { printf '\nimage.sh: FAIL: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
@@ -147,7 +147,7 @@ for lib in $STACK; do
 done
 n=0
 for so in "$P"/lib/ghoti.io/*.so.*.*.*; do elf_ok "$so" || fail "$so is not a $ARCH object"; n=$((n + 1)); done
-[ "$n" -eq 4 ] || fail "the prefix holds $n libraries, not the 4 image depends on"
+[ "$n" -eq 5 ] || fail "the prefix holds $n libraries, not the 5 image depends on"
 say "  $n installed libraries, each a $ARCH object"
 
 heading "Building image and its test programs for $ARCH"

@@ -404,7 +404,7 @@ was cut down (2026-11-28, text's INI sources and tests as at afe7b2ef): the four
 
 ## image: every test program for win64 (`image-run.sh`)
 
-`image-run.sh [scratch]` builds gtest, cutil, security, compress and color for win64 into a prefix in the scratch tree
+`image-run.sh [scratch]` builds gtest, cutil, security, compress, math and color for win64 into a prefix in the scratch tree
 (`m1-lib.sh deps` with `M1_DEPS` set), then `image-lib.sh`, run by `m1-win.sh` in the same image, builds image's library
 and every test program (`IMAGE_XWIN_TESTS` narrows them; `IMAGE_XWIN_TIMEOUT` bounds each) with image's own Makefile and
 runs each from the library directory under wine. image's checkout must hold its fetched and generated test inputs (`make

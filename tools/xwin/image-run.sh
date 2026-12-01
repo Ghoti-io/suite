@@ -6,7 +6,7 @@
 #   suite/tools/xwin/image-run.sh [scratch-dir]            (default /tmp/xwin-image; podman on the host)
 #   M1_IN_IMAGE=1 suite/tools/xwin/image-run.sh /w          inside Containerfile.wine's image
 #
-# Builds gtest and the libraries image depends on (cutil, security, compress, color) for win64 into a prefix in the
+# Builds gtest and the libraries image depends on (cutil, security, compress, math, color) for win64 into a prefix in the
 # scratch tree (`m1-lib.sh deps` with M1_DEPS set), then image-lib.sh builds and runs image's test programs.  image's
 # checkout must hold its fetched and generated test inputs (`make test-inputs` run in it).  This imitates MSYS2, it is
 # not Windows (README.md).  Exit 0 only if image-lib.sh says OK.
@@ -19,7 +19,7 @@ if [ -n "${M1_IN_IMAGE:-}" ]; then
   [ "$W" = /w ] || { echo "image-run: with M1_IN_IMAGE the scratch directory is /w" >&2; exit 2; }
 fi
 mkdir -p "$W/logs"
-LIBS="cutil security compress color image"
+LIBS="cutil security compress math color image"
 for l in $LIBS; do
   # /build, anchored: a bare "build" also drops image's tests/tools/*/build, the oracle tools test-inputs made.
   rsync -a --exclude /build --exclude .git "$SRC/libs/$l/" "$W/$l/" || exit 2
