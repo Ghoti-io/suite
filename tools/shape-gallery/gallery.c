@@ -41,7 +41,6 @@
  */
 
 #include <ghoti.io/font/font.h>
-#include <ghoti.io/font/layout.h>
 #include <ghoti.io/font/raster.h>
 #include <ghoti.io/font/scene.h>
 #include <ghoti.io/font/scene_color.h>
@@ -49,6 +48,7 @@
 #include <ghoti.io/image/doc.h>
 #include <ghoti.io/image/raster.h>
 #include <ghoti.io/image/stream.h>
+#include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/shape-cpu/shape-cpu.h>
 #include <ghoti.io/shape-geometry/shape-geometry.h>
 #include <ghoti.io/shape-scene/shape-scene.h>
@@ -351,7 +351,7 @@ typedef struct TextStyle {
   double px;            /* layout size, whole pixels */
   double run_size;      /* the glyph run's size; 0 = px */
   uint32_t hint_mode;   /* GSHSCENE_HINT_* */
-  GFNT_Align align;
+  GLAYINLINE_Align align;
   GFNT_BidiDirection dir;
   int32_t width;        /* whole pixels; 0 = unbounded */
   GSHSCENE_Paint paint;
@@ -370,7 +370,7 @@ static TextStyle style(double px, double r, double g, double b) {
   TextStyle s;
   memset(&s, 0, sizeof s);
   s.px = px;
-  s.align = GFNT_ALIGN_START;
+  s.align = GLAYINLINE_ALIGN_START;
   s.dir = GFNT_BIDI_LTR;
   s.paint = solid(r, g, b, 1.0);
   return s;
@@ -390,35 +390,35 @@ static TextBox text_draw(GSHSCENE_List * L, Font * const * fonts, size_t nf, con
   for (size_t i = 0; i < nf && i < 8; i++) {
     faces[i] = fonts[i]->face;
   }
-  GFNT_TextSpan span;
+  GLAYINLINE_TextSpan span;
   memset(&span, 0, sizeof span);
   span.length = strlen(text);
   span.style.faces = faces;
   span.style.face_count = nf;
   span.style.size = (GFNT_F26Dot6)(s->px * 64.0);
-  GFNT_ParagraphOptions opt;
+  GLAYINLINE_ParagraphOptions opt;
   memset(&opt, 0, sizeof opt);
   opt.align = s->align;
   opt.direction = s->dir;
-  GFNT_Paragraph * para = NULL;
-  GFNT_Layout layout;
+  GLAYINLINE_Paragraph * para = NULL;
+  GLAYINLINE_Layout layout;
   memset(&layout, 0, sizeof layout);
-  GFNT_Error error;
-  gfnt_error_clear(&error);
-  if (gfnt_paragraph_create(text, span.length, &span, 1, &opt, NULL, &para, &error) != GFNT_OK ||
-      gfnt_paragraph_layout(para, s->width ? (GFNT_F26Dot6)(s->width * 64) : GFNT_LAYOUT_UNBOUNDED, &layout, &error) !=
-          GFNT_OK) {
+  GLAYINLINE_Error error;
+  glayinline_error_clear(&error);
+  if (glayinline_paragraph_create(text, span.length, &span, 1, &opt, NULL, &para, &error) != GLAYINLINE_OK ||
+      glayinline_paragraph_layout(para, s->width ? (GFNT_F26Dot6)(s->width * 64) : GLAYINLINE_LAYOUT_UNBOUNDED, &layout,
+          &error) != GLAYINLINE_OK) {
     fprintf(stderr, "gallery: layout of \"%s\" in %s failed\n", text, fonts[0]->name);
-    gfnt_error_dump(&error, stderr);
-    gfnt_paragraph_free(para);
+    glayinline_error_dump(&error, stderr);
+    glayinline_paragraph_free(para);
     return box;
   }
   GSHGEOM_Map at;
   gshgeom_map_translate(2, x, y, 0.0, &at);
   for (size_t i = 0; i < layout.line_count; i++) {
-    const GFNT_Line * line = &layout.lines[i];
+    const GLAYINLINE_Line * line = &layout.lines[i];
     for (size_t k = 0; k < line->run_count; k++) {
-      const GFNT_LineRun * run = &line->runs[k];
+      const GLAYINLINE_LineRun * run = &line->runs[k];
       Font * f = font_of(run->face);
       if (!f || run->glyph_count == 0) {
         if (!f) {
@@ -465,8 +465,8 @@ static TextBox text_draw(GSHSCENE_List * L, Font * const * fonts, size_t nf, con
   box.width = layout.width / 64.0;
   box.height = layout.height / 64.0;
   box.ok = 1;
-  gfnt_layout_free(&layout);
-  gfnt_paragraph_free(para);
+  glayinline_layout_free(&layout);
+  glayinline_paragraph_free(para);
   return box;
 }
 
@@ -1387,7 +1387,7 @@ static void image_text(const char * fontdir) {
   y += 30;
   const double py = y;
   label(L, "A paragraph broken into lines and justified", 17, 30, y, 0.15);
-  label(L, "gfnt_paragraph_layout, align JUSTIFY, 17 px, 700 px column (grey guides)", 14, 30, y + 22, 0.4);
+  label(L, "glayinline_paragraph_layout, align JUSTIFY, 17 px, 700 px column (grey guides)", 14, 30, y + 22, 0.4);
   y += 34;
   static const char * para =
       "Every pixel in this gallery was produced by the suite's own libraries. The text is shaped by the font library, "
@@ -1397,7 +1397,7 @@ static void image_text(const char * fontdir) {
       "unhinted outlines on the general route, and the image library writes the PNG. Office affluent fjords waffle "
       "efficiently.";
   TextStyle ps = style(17, 0.08, 0.08, 0.12);
-  ps.align = GFNT_ALIGN_JUSTIFY;
+  ps.align = GLAYINLINE_ALIGN_JUSTIFY;
   ps.width = 700;
   y += 16;
   TextBox pb = text_draw(L, &g_dejavu, 1, para, &ps, 30, y);

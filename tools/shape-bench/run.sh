@@ -56,7 +56,7 @@
 
 set -eu
 
-LIBS=${SHAPE_BENCH_LIBS:-cutil security compress unicode color image math shape-geometry shape-scene shape-cpu font}
+LIBS=${SHAPE_BENCH_LIBS:-cutil security compress unicode color image math shape-geometry shape-scene shape-cpu font layout-inline}
 BUILD_IMAGE=${SHAPE_BENCH_BUILD_IMAGE:-ghoti-build:gcc16}
 BLEND2D_IMAGE=localhost/ghoti-shape-bench-blend2d:0.21.3-2
 SKIA_IMAGE=localhost/ghoti-shape-bench-skia:m156-2

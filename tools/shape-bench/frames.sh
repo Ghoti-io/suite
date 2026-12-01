@@ -33,6 +33,7 @@ for l in cutil security compress unicode math color image shape-geometry shape-s
 done
 install_lib shape-cpu "$WS/libs/shape-cpu" "EXTRA_CFLAGS=-fvisibility=default"
 install_lib font "$WS/libs/font"
+install_lib layout-inline "$WS/libs/layout-inline"
 PCS="ghoti.io-shape-cpu-0"
 # shellcheck disable=SC2046
 cc -std=c17 -O2 -fPIC -shared -DEXACT_WINDING_MAX=32767 -I "$WS/libs/shape-cpu/src/render" $(pkg-config --cflags $PCS) \

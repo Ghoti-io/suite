@@ -29,7 +29,7 @@ font       https://github.com/Ghoti-io/font.git       master cutil,compress,unic
 layout-inline https://github.com/Ghoti-io/layout-inline.git master cutil,unicode,font
 layout     https://github.com/Ghoti-io/layout.git     master cutil,markup,layout-inline
 layout-paint https://github.com/Ghoti-io/layout-paint.git master cutil,layout,shape-scene
-vector     https://github.com/Ghoti-io/vector.git     master cutil,compress,unicode,markup,shape-scene,shape-geometry,color,math,font,image,?shape-cpu
+vector     https://github.com/Ghoti-io/vector.git     master cutil,compress,unicode,markup,shape-scene,shape-geometry,color,math,font,layout-inline,image,?shape-cpu
 model      https://github.com/Ghoti-io/model.git      master cutil
 archive    https://github.com/Ghoti-io/archive.git    master cutil,compress,security
 audio      https://github.com/Ghoti-io/audio.git      master cutil,security,?compress,?image

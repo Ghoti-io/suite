@@ -43,9 +43,9 @@ sh suite/tools/shape-gallery/render.sh WS PREFIX OUT JOBS LIB...
 ```
 
 `LIB...` is every library the gallery needs, in `suite/libraries.txt` order: the
-closure of `font`'s and `shape-cpu`'s dependencies (cutil, security, unicode,
-compress, color, image, math, shape-geometry, shape-scene, shape-cpu and font,
-today). It installs each into `PREFIX` (`PREFIX=` on
+closure of `font`'s, `layout-inline`'s and `shape-cpu`'s dependencies (cutil,
+security, unicode, compress, color, image, math, shape-geometry, shape-scene,
+shape-cpu, font and layout-inline, today). It installs each into `PREFIX` (`PREFIX=` on
 every make, so the rpath is set), builds `gallery.c` against them, fetches the
 pinned font by digest (`suite/tools/shape-success/fetch.sh`), renders the fourteen
 PNGs into `OUT` with `gallery.log`, and decode-checks every PNG. Build logs go to

@@ -39,6 +39,7 @@ for l in cutil security compress unicode math color image shape-geometry shape-s
 done
 install_lib shape-cpu "$WS/libs/shape-cpu" "EXTRA_CFLAGS=-fvisibility=default"
 install_lib font "$WS/libs/font"
+install_lib layout-inline "$WS/libs/layout-inline"
 
 PCS="ghoti.io-shape-cpu-0"
 CPU=$WS/libs/shape-cpu
@@ -55,7 +56,7 @@ make -C "$T" -j"$JOBS" PREFIX="$PREFIX" BUILD_DIR="$WORK/bench-build" > "$OUT/lo
 FETCH=$WS/suite/tools/shape-success
 sh "$FETCH/fetch.sh" "$FETCH/data"
 DEJAVU=$FETCH/data/DejaVuSans.ttf
-PC="ghoti.io-font-0 ghoti.io-shape-cpu-0 ghoti.io-shape-scene-0 ghoti.io-shape-geometry-0 ghoti.io-image-0
+PC="ghoti.io-layout-inline-0 ghoti.io-font-0 ghoti.io-shape-cpu-0 ghoti.io-shape-scene-0 ghoti.io-shape-geometry-0 ghoti.io-image-0
     ghoti.io-color-0 ghoti.io-math-0 ghoti.io-cutil-0"
 RPATH=
 # shellcheck disable=SC2086 # PC is a word list

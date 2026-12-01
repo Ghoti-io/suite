@@ -37,9 +37,9 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <ghoti.io/font/font.h>
-#include <ghoti.io/font/layout.h>
 #include <ghoti.io/font/scene.h>
 #include <ghoti.io/image/raster.h>
+#include <ghoti.io/layout-inline/layout.h>
 #include <ghoti.io/shape-cpu/shape-cpu.h>
 #include <ghoti.io/shape-geometry/shape-geometry.h>
 #include <ghoti.io/shape-scene/shape-scene.h>
@@ -71,25 +71,25 @@ static double now_s(void) {
 static int draw(GSHSCENE_Sink * sink, GSHSCENE_Store * store, GSHSCENE_Report * report, const GFNT_Face * face,
     const GSHSCENE_Resource * face_res, const char * word, double width, const char * pam_dir) {
   const GFNT_Face * faces[1] = {face};
-  GFNT_TextSpan span;
+  GLAYINLINE_TextSpan span;
   memset(&span, 0, sizeof span);
   span.length = strlen(word);
   span.style.faces = faces;
   span.style.face_count = 1;
   span.style.size = (GFNT_F26Dot6)(SIZE_PX * 64.0);
-  GFNT_ParagraphOptions opt;
+  GLAYINLINE_ParagraphOptions opt;
   memset(&opt, 0, sizeof opt);
-  opt.align = GFNT_ALIGN_START;
+  opt.align = GLAYINLINE_ALIGN_START;
   opt.direction = GFNT_BIDI_LTR;
-  GFNT_Paragraph * para = NULL;
-  GFNT_Layout layout;
+  GLAYINLINE_Paragraph * para = NULL;
+  GLAYINLINE_Layout layout;
   memset(&layout, 0, sizeof layout);
-  GFNT_Error error;
-  gfnt_error_clear(&error);
-  if (gfnt_paragraph_create(word, span.length, &span, 1, &opt, NULL, &para, &error) != GFNT_OK ||
-      gfnt_paragraph_layout(para, GFNT_LAYOUT_UNBOUNDED, &layout, &error) != GFNT_OK) {
+  GLAYINLINE_Error error;
+  glayinline_error_clear(&error);
+  if (glayinline_paragraph_create(word, span.length, &span, 1, &opt, NULL, &para, &error) != GLAYINLINE_OK ||
+      glayinline_paragraph_layout(para, GLAYINLINE_LAYOUT_UNBOUNDED, &layout, &error) != GLAYINLINE_OK) {
     fprintf(stderr, "stroke-text: layout of \"%s\" failed\n", word);
-    gfnt_paragraph_free(para);
+    glayinline_paragraph_free(para);
     return 1;
   }
   GSHSCENE_List * list = NULL;
@@ -113,9 +113,9 @@ static int draw(GSHSCENE_Sink * sink, GSHSCENE_Store * store, GSHSCENE_Report * 
   paint.rgba[2] = 0.45;
   paint.rgba[3] = 0.45;
   for (size_t i = 0; i < layout.line_count && !bad; i++) {
-    const GFNT_Line * line = &layout.lines[i];
+    const GLAYINLINE_Line * line = &layout.lines[i];
     for (size_t k = 0; k < line->run_count && !bad; k++) {
-      const GFNT_LineRun * run = &line->runs[k];
+      const GLAYINLINE_LineRun * run = &line->runs[k];
       if (run->glyph_count == 0) {
         continue;
       }
@@ -141,8 +141,8 @@ static int draw(GSHSCENE_Sink * sink, GSHSCENE_Store * store, GSHSCENE_Report * 
     }
   }
   gshscene_resource_release(style_res);
-  gfnt_layout_free(&layout);
-  gfnt_paragraph_free(para);
+  glayinline_layout_free(&layout);
+  glayinline_paragraph_free(para);
   if (bad || gshscene_list_close(list) != GSHSCENE_OK) {
     fprintf(stderr, "stroke-text: could not build the list for \"%s\"\n", word);
     gshscene_list_destroy(list);

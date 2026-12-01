@@ -11,12 +11,12 @@
 # objects' flags; these are only the harness's).
 
 ifeq ($(PREFIX),)
-$(error PREFIX= names the prefix holding shape-cpu, shape-scene, shape-geometry, image and font)
+$(error PREFIX= names the prefix holding shape-cpu, shape-scene, shape-geometry, image, font and layout-inline)
 endif
 
 BUILD_DIR ?= build
 CC ?= gcc
-PKGS := ghoti.io-shape-cpu-0 ghoti.io-shape-scene-0 ghoti.io-shape-geometry-0 ghoti.io-image-0 ghoti.io-font-0
+PKGS := ghoti.io-shape-cpu-0 ghoti.io-shape-scene-0 ghoti.io-shape-geometry-0 ghoti.io-image-0 ghoti.io-font-0 ghoti.io-layout-inline-0
 PC := PKG_CONFIG_PATH="$(PREFIX)/share/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))" pkg-config
 PKG_CFLAGS := $(shell $(PC) --cflags $(PKGS))
 PKG_LIBS := $(shell $(PC) --libs $(PKGS))

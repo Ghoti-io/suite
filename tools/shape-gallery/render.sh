@@ -43,7 +43,7 @@ for l in "$@"; do
 done
 
 echo "== build the gallery"
-PC="ghoti.io-font-0 ghoti.io-shape-cpu-0 ghoti.io-shape-scene-0 ghoti.io-shape-geometry-0 ghoti.io-image-0
+PC="ghoti.io-layout-inline-0 ghoti.io-font-0 ghoti.io-shape-cpu-0 ghoti.io-shape-scene-0 ghoti.io-shape-geometry-0 ghoti.io-image-0
     ghoti.io-color-0 ghoti.io-math-0 ghoti.io-cutil-0"
 # The rpath comes from each -L directory: the .pc files define no libdir
 # variable, and without an rpath the program finds its libraries only where

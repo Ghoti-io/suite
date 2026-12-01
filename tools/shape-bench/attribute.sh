@@ -26,7 +26,7 @@ mkdir -p "$PREFIX" "$OUT/logs" "$OUT/frames"
 WORK=${TMPDIR:-/tmp}/attribute-$$
 mkdir -p "$WORK/scenes"
 
-for l in cutil security compress unicode math color image shape-geometry shape-scene shape-cpu font; do
+for l in cutil security compress unicode math color image shape-geometry shape-scene shape-cpu font layout-inline; do
   echo "== install $l"
   make -C "$WS/libs/$l" -j"$JOBS" install PREFIX="$PREFIX" > "$OUT/logs/install-$l.log" 2>&1 ||
     { tail -n 40 "$OUT/logs/install-$l.log"; echo "attribute.sh: installing $l failed" >&2; exit 1; }
