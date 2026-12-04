@@ -219,8 +219,8 @@ make -s -C "$ROOT/libs/image" SKIP_DEP_CHECK=1 BUILD_DIR="$B/gen/image" "$B/gen/
   || { echo "shape.sh: could not write image's libver_gen.h (see $B/gen-image.log)" >&2; exit 2; }
 
 LIBS="math shape-geometry shape-scene shape-cpu"
-# Section 1 only: vector and shape-dxf carry the same gate scripts but are not built by the other sections.
-SYNC_LIBS="$LIBS vector shape-dxf font"
+# Section 1 only: vector, shape-dxf, font, layout-inline and layout carry the same gate scripts but are not built by the other sections.
+SYNC_LIBS="$LIBS vector shape-dxf font layout-inline layout"
 status=0
 
 #---------------------------------------------------------------------------
@@ -243,8 +243,9 @@ sync_gate() {
   for s in $SCRIPTS; do
     files=""
     for l in $SYNC_LIBS; do
-      # font's examples are command-line tools that take a font file, so it has no run-examples.sh to run them with.
-      [ "$l:$s" = "font:run-examples.sh" ] && continue
+      # font's examples are command-line tools that take a font file, so it has no run-examples.sh to run them with;
+      # layout-inline and layout run theirs through their own Makefile's examples target.
+      case "$l:$s" in font:run-examples.sh|layout-inline:run-examples.sh|layout:run-examples.sh) continue ;; esac
       files="$files $1/$l/tools/$s"
       [ -f "$1/$l/tools/$s" ] || { echo "   missing: $1/$l/tools/$s"; rc=1; }
     done
@@ -301,6 +302,22 @@ else
   echo "   FAIL  the planted drift in shape-dxf failed the gate without naming the file"
   status=1
 fi
+# layout-inline's and layout's copies are read too.
+cp "$ROOT/libs/math/tools/check-libm.sh" "$B/sync/shape-dxf/tools/check-libm.sh"
+for drifted in layout-inline layout; do
+  echo "# drift" >> "$B/sync/$drifted/tools/check-libm.sh"
+  if sync_gate "$B/sync" > "$B/sync-plant-$drifted.txt" 2>&1; then
+    echo "   FAIL  planted drift in $drifted/check-libm.sh was not caught"
+    status=1
+  elif grep -q "sync/$drifted/tools/check-libm.sh" "$B/sync-plant-$drifted.txt"; then
+    echo "   ok    planted drift in $drifted is caught, naming the file"
+  else
+    cat "$B/sync-plant-$drifted.txt"
+    echo "   FAIL  the planted drift in $drifted failed the gate without naming the file"
+    status=1
+  fi
+  cp "$ROOT/libs/math/tools/check-libm.sh" "$B/sync/$drifted/tools/check-libm.sh"
+done
 
 #---------------------------------------------------------------------------
 echo
