@@ -1,7 +1,7 @@
 #!/bin/bash
 # Cross-compiles cutil, security, certificate and tls for win64 with their own
 # Makefiles and runs tls's unit tests under wine, with controls that must
-# fail (libs/tls, planning/tls.md steps 3 and 4).
+# fail.
 # Host side: needs podman, rsync, wine and googletest sources.
 #
 #   suite/tools/xwin/tls.sh [scratch-dir]      (default /tmp/xwin-tls)
