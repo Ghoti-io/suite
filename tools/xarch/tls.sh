@@ -173,6 +173,7 @@ status=0
 fail() { echo "FAIL: $*"; status=1; : > "$B/.failed"; }
 
 echo "== machinery"
+echo "   compilers: host $(gcc -dumpfullversion), cross $(aarch64-linux-gnu-gcc -dumpfullversion)"
 build_deps aarch64-linux-gnu aarch64-linux-gnu-gcc qemu-aarch64 && build aarch64-linux-gnu aarch64-linux-gnu-gcc ||
   { echo "FAIL: cannot build for aarch64"; exit 1; }
 elf=$(file -b "$B/aarch64-linux-gnu/tls-probe")

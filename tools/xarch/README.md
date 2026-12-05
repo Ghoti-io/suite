@@ -30,8 +30,10 @@ Run on `sid-gcc16` on 2026-10-14 and passing: `smoke.sh`, `check.sh`,
 `fiber.sh`, `loop.sh`, `lfs.sh`. The runtime/JIT gates now use
 `Containerfile.arm64-jit-gcc16`, a child of that pinned image. The older
 `Containerfile.arm64-jit` and `Containerfile.text` remain GCC 14; `http.sh`,
-`tls.sh`, `text.sh` and `markup.sh` have not moved. Their earlier results are GCC 14
+`text.sh` and `markup.sh` have not moved. Their earlier results are GCC 14
 results, and a GCC 16 `-Werror` finding while moving them is a real finding.
+`tls.sh` moved on 2026-12-05: `tls-host.sh` runs it on `sid-gcc16` unless
+`XARCH_IMAGE` names another image, and it passed on both that and `deb13`.
 
 The original image, still used by the scripts above that have not moved:
 
@@ -397,9 +399,10 @@ TLS 1.2 client and server for each of the six suites, through a ticket and a
 resumption from it, with the stream split small. It then requires **every
 target's output to equal the host's byte for byte** and every check on it to
 hold; planted defects on aarch64 (three of them in the TLS 1.2 key expansion,
-`Finished` and additional data) must each make the comparison fail. The image's
-cross compilers are GCC 14, so its 32-bit and big-endian results are GCC 14
-results. It is not `make test`: the probe is a program, not the unit
+`Finished` and additional data) must each make the comparison fail. It runs on
+`sid-gcc16` (GCC 16.2.0 for every target) unless `XARCH_IMAGE` names another
+image, and prints the compilers it used; on `deb13` the cross compilers are
+GCC 14, so a result from there is a GCC 14 result. It is not `make test`: the probe is a program, not the unit
 tests, because the plain image has no C++ cross compiler.
 
 
