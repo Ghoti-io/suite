@@ -390,9 +390,16 @@ for each of the seven targets, with each library's own flags and `-Werror`, and
 links `tls-probe.c`, which drives RFC 8448's traces (the client's handshake,
 HelloRetryRequest, the record layer, the server's flight, the resumed handshake
 and the 0-RTT one), a real client against a real server, tickets, resumption and
-early data, then requires **every target's output to equal the host's byte for
-byte** and every check on it to hold; planted defects on aarch64 must each make
-the comparison fail. It is not `make test`: the probe is a program, not the unit
+early data; and for TLS 1.2 the three OpenSSL handshakes recorded in
+`tests/data/trace12` (each protected record opened and sealed again into the
+recorded bytes, byte for byte, and both `Finished` messages computed) and a real
+TLS 1.2 client and server for each of the six suites, through a ticket and a
+resumption from it, with the stream split small. It then requires **every
+target's output to equal the host's byte for byte** and every check on it to
+hold; planted defects on aarch64 (three of them in the TLS 1.2 key expansion,
+`Finished` and additional data) must each make the comparison fail. The image's
+cross compilers are GCC 14, so its 32-bit and big-endian results are GCC 14
+results. It is not `make test`: the probe is a program, not the unit
 tests, because the plain image has no C++ cross compiler.
 
 

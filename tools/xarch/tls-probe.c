@@ -16,12 +16,16 @@
  * secret, key and IV, and the sealed early record and EndOfEarlyData) and a real
  * client and server resuming with early data: delivered once and read apart
  * from ordinary data, or, after a HelloRetryRequest, refused and handed back.
+ * Then TLS 1.2: the OpenSSL handshakes recorded in DIR/../trace12, every record
+ * opened and sealed again byte for byte and both Finished messages computed,
+ * and a real TLS 1.2 client and server for each suite, through a full
+ * handshake with a ticket and a resumption from it.
  * It prints one line per check. The output is the same on every target
  * or something is wrong with that target, which is what the script compares;
  * the exit status is non-zero if any check failed.
  *
  *   tls-probe DIR     DIR holds simple-1rtt.vec, hrr.vec and resumed.vec; DIR/../pki the
- *                     test credentials
+ *                     test credentials; DIR/../trace12 the recorded TLS 1.2 handshakes
  */
 
 #include <ghoti.io/tls/tls.h>
@@ -1002,6 +1006,482 @@ static void resume_loopback(const char * dir, GTLS_Suite suite, GTLS_Group group
   free(kd);
 }
 
+/* ------------------------------------------------------------------ TLS 1.2 */
+
+/*
+ * The recorded TLS 1.2 handshakes in tests/data/trace12 (an OpenSSL client and
+ * server, the keylog's master secret, and both directions' bytes): the keys
+ * the master secret and the hellos' randoms give, every protected record
+ * opened, each plaintext sealed again into the recorded bytes, and both
+ * Finished messages computed.
+ */
+
+#define REC12_MAX 16
+
+typedef struct {
+  const unsigned char * header;
+  const unsigned char * body;
+  size_t len;
+} Rec12;
+
+typedef struct {
+  uint32_t suite;
+  unsigned char random[32];
+  unsigned char master[48];
+  int keylog;
+  unsigned char * dir[2];   /* c2s, s2c */
+  size_t dir_len[2];
+  unsigned char * app[2];
+  size_t app_len[2];
+} Trace12;
+
+static unsigned char * unhex(const char * s, size_t * n) {
+  size_t len = 0, i;
+  unsigned char * out;
+
+  while (hexval(s[len]) >= 0) {
+    len++;
+  }
+  out = malloc(len / 2 + 1);
+  for (i = 0; i + 1 < len; i += 2) {
+    out[i / 2] = (unsigned char)(hexval(s[i]) * 16 + hexval(s[i + 1]));
+  }
+  *n = len / 2;
+  return out;
+}
+
+static int load_trace12(const char * dir, const char * code, Trace12 * t) {
+  char path[1024];
+  char * line = NULL;
+  size_t cap = 0;
+  FILE * f;
+
+  memset(t, 0, sizeof *t);
+  snprintf(path, sizeof path, "%s/../trace12/%s.trace", dir, code);
+  f = fopen(path, "r");
+  if (f == NULL) {
+    fprintf(stderr, "cannot open %s\n", path);
+    return 0;
+  }
+  while (getline(&line, &cap, f) > 0) {
+    size_t n = 0;
+    unsigned char * b;
+
+    if (strncmp(line, "suite ", 6) == 0) {
+      t->suite = (uint32_t)strtoul(line + 6, NULL, 16);
+    } else if (strncmp(line, "keylog CLIENT_RANDOM ", 21) == 0) {
+      b = unhex(line + 21, &n);
+      if (n == 32 && line[21 + 64] == ' ') {
+        memcpy(t->random, b, 32);
+        free(b);
+        b = unhex(line + 21 + 65, &n);
+        if (n == 48) {
+          memcpy(t->master, b, 48);
+          t->keylog = 1;
+        }
+      }
+      free(b);
+    } else if (strncmp(line, "c2s ", 4) == 0) {
+      t->dir[0] = unhex(line + 4, &t->dir_len[0]);
+    } else if (strncmp(line, "s2c ", 4) == 0) {
+      t->dir[1] = unhex(line + 4, &t->dir_len[1]);
+    } else if (strncmp(line, "app.c2s ", 8) == 0) {
+      t->app[0] = unhex(line + 8, &t->app_len[0]);
+    } else if (strncmp(line, "app.s2c ", 8) == 0) {
+      t->app[1] = unhex(line + 8, &t->app_len[1]);
+    }
+  }
+  free(line);
+  fclose(f);
+  return t->suite != 0 && t->keylog && t->dir[0] != NULL && t->dir[1] != NULL && t->app[0] != NULL &&
+      t->app[1] != NULL;
+}
+
+static void free_trace12(Trace12 * t) {
+  free(t->dir[0]);
+  free(t->dir[1]);
+  free(t->app[0]);
+  free(t->app[1]);
+}
+
+/* The records of one direction; 0 if it does not split into whole records. */
+static size_t split12(const unsigned char * p, size_t n, Rec12 * out) {
+  size_t at = 0, k = 0;
+
+  while (at < n) {
+    size_t len;
+
+    if (n - at < 5 || k == REC12_MAX) {
+      return 0;
+    }
+    len = (size_t)p[at + 3] << 8 | p[at + 4];
+    if (n - at - 5 < len) {
+      return 0;
+    }
+    out[k].header = p + at;
+    out[k].body = p + at + 5;
+    out[k].len = len;
+    k++;
+    at += 5 + len;
+  }
+  return k;
+}
+
+/* The handshake messages before ChangeCipherSpec, into @p hs; their offsets
+ * into @p off and @p mlen; the index of the first protected record in *first. */
+static size_t messages12(const Rec12 * r, size_t nr, unsigned char * hs, size_t * off, size_t * mlen,
+    size_t * first) {
+  size_t i, len = 0, at = 0, k = 0;
+
+  for (i = 0; i < nr && r[i].header[0] == 22; i++) {
+    memcpy(hs + len, r[i].body, r[i].len);
+    len += r[i].len;
+  }
+  *first = i < nr && r[i].header[0] == 20 ? i + 1 : nr + 1;
+  while (at + 4 <= len && k < 8) {
+    size_t m = 4 + ((size_t)hs[at + 1] << 16 | (size_t)hs[at + 2] << 8 | hs[at + 3]);
+
+    if (len - at < m) {
+      return 0;
+    }
+    off[k] = at;
+    mlen[k] = m;
+    k++;
+    at += m;
+  }
+  return at == len ? k : 0;
+}
+
+/* The reference record body of RFC 5246 section 6.2.3.3, through security's
+ * AEADs directly: AES-GCM's nonce is the 4-byte salt and @p explicit8, which
+ * goes in front of the ciphertext; ChaCha20-Poly1305's is the IV XORed with
+ * the sequence number. */
+static size_t ref_seal12(const GTLS_Tls12Keys * keys, int client, uint64_t seq, unsigned type,
+    const unsigned char * pt, size_t pt_len, const unsigned char * explicit8, unsigned char * body) {
+  const unsigned char * key = client ? keys->client_key : keys->server_key;
+  const unsigned char * iv = client ? keys->client_iv : keys->server_iv;
+  int gcm = keys->iv_len == 4;
+  size_t ex = gcm ? 8 : 0, i;
+  unsigned char nonce[12], aad[13];
+  GSEC_Result g;
+
+  for (i = 0; i < 8; i++) {
+    aad[i] = (unsigned char)(seq >> (56u - 8u * i));
+  }
+  aad[8] = (unsigned char)type;
+  aad[9] = 3;
+  aad[10] = 3;
+  aad[11] = (unsigned char)(pt_len >> 8);
+  aad[12] = (unsigned char)pt_len;
+  if (gcm) {
+    memcpy(nonce, iv, 4);
+    memcpy(nonce + 4, explicit8, 8);
+    memcpy(body, explicit8, 8);
+    g = gsec_aes_gcm_encrypt(key, keys->key_len, nonce, 12, aad, 13, pt, pt_len, body + ex,
+        body + ex + pt_len, 16);
+  } else {
+    memcpy(nonce, iv, 12);
+    for (i = 0; i < 8; i++) {
+      nonce[4 + i] ^= aad[i];
+    }
+    g = gsec_chacha20_poly1305_encrypt(key, nonce, aad, 13, pt, pt_len, body, body + pt_len);
+  }
+  return g == GSEC_OK ? ex + pt_len + 16 : 0;
+}
+
+static void trace12(const char * dir, const char * code, GTLS_Hash hash, size_t key_len, size_t iv_len) {
+  Trace12 t;
+  Rec12 rec[2][REC12_MAX];
+  size_t nr[2], nm[2], first[2], off[2][8], mlen[2][8], d, i;
+  static unsigned char hs[2][8192];
+  static unsigned char pt[2][REC12_MAX][GTLS_RECORD_PLAIN_MAX];
+  size_t pt_len[2][REC12_MAX], np[2] = {0, 0};
+  unsigned type[2][REC12_MAX];
+  GTLS_Tls12Keys keys, swapped;
+  unsigned char kb[2 * GTLS_KEY_MAX + 2 * GTLS_IV_LEN], split[sizeof kb];
+  const unsigned char * cr;
+  const unsigned char * sr;
+  int opened = 1, resealed = 1, same_as_ref = 1, refused = 1;
+
+  if (!load_trace12(dir, code, &t)) {
+    check(0, "a recorded TLS 1.2 handshake loads");
+    free_trace12(&t);
+    return;
+  }
+  for (d = 0; d < 2; d++) {
+    nr[d] = split12(t.dir[d], t.dir_len[d], rec[d]);
+    nm[d] = messages12(rec[d], nr[d], hs[d], off[d], mlen[d], &first[d]);
+  }
+  check(nr[0] > 0 && nr[1] > 0, "both directions split into whole records");
+  check(nm[0] == 2 && hs[0][off[0][0]] == 1 && hs[0][off[0][1]] == 16,
+      "the client sent ClientHello and ClientKeyExchange before ChangeCipherSpec");
+  check(nm[1] == 4 && hs[1][off[1][0]] == 2 && hs[1][off[1][3]] == 14,
+      "the server sent ServerHello to ServerHelloDone before ChangeCipherSpec");
+  if (nm[0] != 2 || nm[1] != 4 || first[0] > nr[0] || first[1] > nr[1]) {
+    free_trace12(&t);
+    return;
+  }
+  cr = hs[0] + off[0][0] + 6;
+  sr = hs[1] + off[1][0] + 6;
+  check(memcmp(cr, t.random, 32) == 0, "the keylog names this connection");
+  check(gtls_tls12_traffic_keys(t.suite, t.master, cr, sr, &keys) == GTLS_OK && keys.key_len == key_len &&
+          keys.iv_len == iv_len, "the suite's keys from the master secret and the randoms");
+  check(gtls_tls12_key_block(hash, t.master, cr, sr, kb, 2 * key_len + 2 * iv_len) == GTLS_OK, "the key block");
+  memcpy(split, keys.client_key, key_len);
+  memcpy(split + key_len, keys.server_key, key_len);
+  memcpy(split + 2 * key_len, keys.client_iv, iv_len);
+  memcpy(split + 2 * key_len + iv_len, keys.server_iv, iv_len);
+  check(memcmp(split, kb, 2 * key_len + 2 * iv_len) == 0, "is split client key, server key, client IV, server IV");
+
+  for (d = 0; d < 2; d++) {
+    GTLS_RecordKeys open_k, seal_k;
+
+    memset(&open_k, 0, sizeof open_k);
+    memset(&seal_k, 0, sizeof seal_k);
+    if (gtls_record12_keys_install(&open_k, t.suite, &keys, d == 0, 0) != GTLS_OK ||
+        gtls_record12_keys_install(&seal_k, t.suite, &keys, d == 0, 0) != GTLS_OK) {
+      opened = 0;
+      break;
+    }
+    for (i = first[d]; i < nr[d]; i++) {
+      size_t k = np[d], n = 0;
+      uint64_t seq = (uint64_t)k;
+      static unsigned char ref[GTLS_RECORD_PLAIN_MAX + 64];
+      unsigned char be[8];
+      size_t j, rn;
+      GTLS_Buf b;
+
+      if (gtls_record12_open(&open_k, rec[d][i].header, rec[d][i].body, rec[d][i].len, pt[d][k], &n) != GTLS_OK) {
+        opened = 0;
+        break;
+      }
+      pt_len[d][k] = n;
+      type[d][k] = rec[d][i].header[0];
+      np[d]++;
+      /* The recorded record, from its plaintext and its own explicit part. */
+      rn = ref_seal12(&keys, d == 0, seq, type[d][k], pt[d][k], n, rec[d][i].body, ref);
+      if (rn != rec[d][i].len || memcmp(ref, rec[d][i].body, rn) != 0) {
+        resealed = 0;
+      }
+      /* This library's record: the reference's with the sequence number as
+       * the explicit part, which for ChaCha20-Poly1305 is the recorded one. */
+      for (j = 0; j < 8; j++) {
+        be[j] = (unsigned char)(seq >> (56u - 8u * j));
+      }
+      rn = ref_seal12(&keys, d == 0, seq, type[d][k], pt[d][k], n, be, ref);
+      gtls_buf_init(&b, NULL, 1u << 16);
+      if (gtls_record12_seal(&seal_k, type[d][k], pt[d][k], n, &b) != GTLS_OK || b.len != 5 + rn ||
+          memcmp(b.data, rec[d][i].header, 3) != 0 || memcmp(b.data + 5, ref, rn) != 0 ||
+          (iv_len == 12 && memcmp(b.data, rec[d][i].header, 5 + rec[d][i].len) != 0)) {
+        same_as_ref = 0;
+      }
+      gtls_buf_free(&b);
+    }
+  }
+  check(opened && np[0] >= 3 && np[1] >= 2, "every protected record opens, both directions");
+  check(resealed, "each plaintext sealed again with its explicit part is the recorded record, byte for byte");
+  check(same_as_ref, "and this library seals it with the sequence number as the explicit part");
+  if (np[0] < 3 || np[1] < 2) {
+    free_trace12(&t);
+    return;
+  }
+  check(type[0][1] == 23 && pt_len[0][1] == t.app_len[0] && memcmp(pt[0][1], t.app[0], t.app_len[0]) == 0,
+      "the client's line");
+  check(type[1][1] == 23 && pt_len[1][1] == t.app_len[1] && memcmp(pt[1][1], t.app[1], t.app_len[1]) == 0,
+      "the server's line");
+  check(type[0][2] == 21 && pt_len[0][2] == 2 && pt[0][2][0] == 1 && pt[0][2][1] == 0, "the client's close_notify");
+
+  {
+    static const unsigned char fin_hdr[4] = {20, 0, 0, 12};
+    GTLS_Transcript tr;
+    GTLS_Prf12Scratch w;
+    unsigned char th[GTLS_HASH_MAX], vd[GTLS_TLS12_VERIFY_LEN];
+    int ok;
+
+    memset(&w, 0, sizeof w);
+    check(type[0][0] == 22 && pt_len[0][0] == 16 && memcmp(pt[0][0], fin_hdr, 4) == 0, "the client's Finished");
+    check(type[1][0] == 22 && pt_len[1][0] == 16 && memcmp(pt[1][0], fin_hdr, 4) == 0, "the server's Finished");
+    ok = gtls_transcript_init(&tr) == GTLS_OK &&
+        gtls_transcript_update(&tr, hs[0] + off[0][0], mlen[0][0]) == GTLS_OK;
+    for (i = 0; i < 4; i++) {
+      ok = ok && gtls_transcript_update(&tr, hs[1] + off[1][i], mlen[1][i]) == GTLS_OK;
+    }
+    ok = ok && gtls_transcript_select(&tr, hash) == GTLS_OK &&
+        gtls_transcript_update(&tr, hs[0] + off[0][1], mlen[0][1]) == GTLS_OK &&
+        gtls_transcript_snapshot(&tr, hash, th) == GTLS_OK &&
+        gtls_tls12_finished_verify_data(hash, t.master, 1, th, vd, &w) == GTLS_OK;
+    check(ok && memcmp(vd, pt[0][0] + 4, 12) == 0, "the client's Finished is PRF(master, \"client finished\", hash)");
+    check(gtls_tls12_finished_check(hash, t.master, 0, th, pt[0][0] + 4, 12, &w) == GTLS_ERR_FINISHED,
+        "and is not the server's");
+    ok = gtls_transcript_update(&tr, pt[0][0], 16) == GTLS_OK && gtls_transcript_snapshot(&tr, hash, th) == GTLS_OK &&
+        gtls_tls12_finished_verify_data(hash, t.master, 0, th, vd, &w) == GTLS_OK;
+    check(ok && memcmp(vd, pt[1][0] + 4, 12) == 0, "the server's Finished is PRF(master, \"server finished\", hash)");
+    gtls_transcript_wipe(&tr);
+  }
+
+  /* The control: the randoms swapped give keys that open nothing. */
+  if (gtls_tls12_traffic_keys(t.suite, t.master, sr, cr, &swapped) == GTLS_OK) {
+    GTLS_RecordKeys k;
+    size_t n = 0;
+
+    memset(&k, 0, sizeof k);
+    refused = gtls_record12_keys_install(&k, t.suite, &swapped, 1, 0) == GTLS_OK &&
+        gtls_record12_open(&k, rec[0][first[0]].header, rec[0][first[0]].body, rec[0][first[0]].len, pt[0][0],
+            &n) == GTLS_ERR_MISMATCH;
+  }
+  check(refused, "the randoms swapped give keys that open nothing (the control)");
+  free_trace12(&t);
+}
+
+/* A real TLS 1.2 client and server: a full handshake that sends a ticket,
+ * data both ways, close_notify; then the same resumed from the ticket. */
+static void loopback12(const char * dir, GTLS_Tls12Suite suite, const char * cred, const char * host, GTLS_Group group,
+    size_t chunk) {
+  char name[64];
+  size_t leaf_len = 0, ca_len = 0, key_len = 0, i, round;
+  unsigned char * leaf;
+  unsigned char * ca;
+  unsigned char * kd;
+  GCERT_TrustStore * trust = NULL;
+  GCERT_Key * key = NULL;
+  GTLS_ContextConfig cc, sc;
+  GTLS_Identity id;
+  GTLS_Context * cctx = NULL;
+  GTLS_Context * sctx = NULL;
+  GTLS_Session * session = NULL;
+  GTLS_TicketKey tk;
+  const void * chain[1];
+  size_t lens[1];
+  const char * names[1];
+  unsigned char data[2500];
+  static unsigned char back[8192];
+
+  snprintf(name, sizeof name, "%s-leaf.der", cred);
+  leaf = slurp(dir, name, &leaf_len);
+  snprintf(name, sizeof name, "%s-ca.der", cred);
+  ca = slurp(dir, name, &ca_len);
+  snprintf(name, sizeof name, "%s-leaf.pkcs8", cred);
+  kd = slurp(dir, name, &key_len);
+  if (leaf == NULL || ca == NULL || kd == NULL) {
+    failures++;
+    return;
+  }
+  names[0] = host;
+  gcert_trust_new(NULL, NULL, &trust);
+  gcert_trust_add_der(trust, ca, ca_len);
+  gcert_key_from_pkcs8(NULL, kd, key_len, &key);
+  gtls_context_config_default(&cc);
+  gtls_context_config_default(&sc);
+  cc.versions = GTLS_VERSION_TLS12;
+  sc.versions = GTLS_VERSION_TLS12;
+  cc.tls12_suites = &suite;
+  cc.tls12_suite_count = 1;
+  sc.tls12_suites = &suite;
+  sc.tls12_suite_count = 1;
+  cc.trust = trust;
+  sc.role = GTLS_ROLE_SERVER;
+  sc.groups = &group;
+  sc.group_count = 1;
+  chain[0] = leaf;
+  lens[0] = leaf_len;
+  memset(&id, 0, sizeof id);
+  id.chain = chain;
+  id.chain_lens = lens;
+  id.chain_count = 1;
+  id.key = key;
+  id.names = names;
+  id.name_count = 1;
+  sc.identities = &id;
+  sc.identity_count = 1;
+  memset(&tk, 0x6b, sizeof tk);
+  tk.not_before = 1699990000;
+  tk.not_after = 1700100000;
+  sc.ticket_keys = &tk;
+  sc.ticket_key_count = 1;
+  check(gtls_context_new(NULL, &cc, &cctx) == GTLS_OK && gtls_context_new(NULL, &sc, &sctx) == GTLS_OK,
+      "TLS 1.2 contexts");
+  for (round = 0; round < 2 && cctx != NULL && sctx != NULL; round++) {
+    GTLS_Conn * c = NULL;
+    GTLS_Conn * s = NULL;
+    size_t back_len = 0, w = 0;
+    int ok;
+
+    gtls_conn_new(cctx, host, strlen(host), &c);
+    gtls_conn_new_server(sctx, &s);
+    if (round == 1) {
+      check(gtls_conn_set_session(c, session, 1700000000) == GTLS_OK, "the TLS 1.2 session is offered");
+    }
+    gtls_conn_start(c);
+    gtls_conn_start(s);
+    for (i = 0; i < 200; i++) {
+      int a = carry(c, s, chunk, NULL, NULL);
+      int b = carry(s, c, chunk, NULL, NULL);
+
+      if (a < 0 || b < 0 || (a == 0 && b == 0)) {
+        break;
+      }
+    }
+    check(gtls_conn_is_connected(c) && gtls_conn_is_connected(s),
+        round == 0 ? "a TLS 1.2 handshake with a ticket" : "a resumed TLS 1.2 handshake");
+    check(gtls_conn_version(c) == 0x0303 && gtls_conn_version(s) == 0x0303, "both ends say TLS 1.2");
+    check(gtls_conn_suite(c) == (uint16_t)suite && gtls_conn_suite(s) == (uint16_t)suite, "and agree on the suite");
+    check(gtls_conn_resumed(c) == (int)round && gtls_conn_resumed(s) == (int)round,
+        round == 0 ? "is not resumed" : "is resumed on both ends");
+    if (round == 0) {
+      check(gtls_conn_session_count(c) == 1 && gtls_conn_session(c, 0, &session) == GTLS_OK,
+          "the client keeps the ticket's session");
+    } else {
+      const unsigned char * der = NULL;
+      size_t dn = 1;
+
+      check(gtls_conn_peer_certificate(c, &der, &dn) == GTLS_OK && dn == 0, "no certificate in the abbreviated one");
+    }
+    for (i = 0; i < sizeof data; i++) {
+      data[i] = (unsigned char)(i * 5 + 17 * round + (unsigned)suite);
+    }
+    ok = gtls_conn_write(c, data, sizeof data, &w) == GTLS_OK && w == sizeof data;
+    for (i = 0; i < 40; i++) {
+      int a = carry(c, s, chunk, back, &back_len);
+      int b = carry(s, c, chunk, NULL, NULL);
+
+      if (a == 0 && b == 0) {
+        break;
+      }
+    }
+    check(ok && back_len == sizeof data && memcmp(back, data, sizeof data) == 0, "the client's data arrives");
+    back_len = 0;
+    for (i = 0; i < sizeof data; i++) {
+      data[i] = (unsigned char)(i * 3 + 101 + round);
+    }
+    ok = gtls_conn_write(s, data, sizeof data, &w) == GTLS_OK && w == sizeof data;
+    for (i = 0; i < 40; i++) {
+      int a = carry(s, c, chunk, back, &back_len);
+      int b = carry(c, s, chunk, NULL, NULL);
+
+      if (a == 0 && b == 0) {
+        break;
+      }
+    }
+    check(ok && back_len == sizeof data && memcmp(back, data, sizeof data) == 0, "the server's data arrives");
+    gtls_conn_close(c);
+    for (i = 0; i < 10; i++) {
+      carry(c, s, chunk, NULL, NULL);
+      carry(s, c, chunk, NULL, NULL);
+    }
+    check(gtls_conn_peer_closed(s) && gtls_conn_stream_eof(s) == GTLS_OK, "close_notify ends it cleanly");
+    gtls_conn_free(c);
+    gtls_conn_free(s);
+  }
+  gtls_session_free(session);
+  gtls_context_free(cctx);
+  gtls_context_free(sctx);
+  gcert_trust_free(trust);
+  gcert_key_free(key);
+  free(leaf);
+  free(ca);
+  free(kd);
+}
+
 int main(int argc, char ** argv) {
   const char * dir = argc > 1 ? argv[1] : ".";
   size_t chunks[] = {0, 1, 7};
@@ -1063,6 +1543,35 @@ int main(int argc, char ** argv) {
     printf("-- early data refused after a HelloRetryRequest, whole and one byte at a time\n");
     resume_loopback(dir, GTLS_SUITE_AES_256_GCM_SHA384, GTLS_GROUP_X25519, 0, 1, 1);
     resume_loopback(dir, GTLS_SUITE_CHACHA20_POLY1305_SHA256, GTLS_GROUP_X25519, 1, 1, 1);
+  }
+  printf("-- TLS 1.2: OpenSSL's AES-128-GCM handshake\n");
+  trace12(dir, "c02b", GTLS_HASH_SHA256, 16, 4);
+  printf("-- TLS 1.2: OpenSSL's AES-256-GCM handshake\n");
+  trace12(dir, "c030", GTLS_HASH_SHA384, 32, 4);
+  printf("-- TLS 1.2: OpenSSL's ChaCha20-Poly1305 handshake\n");
+  trace12(dir, "cca8", GTLS_HASH_SHA256, 32, 12);
+  {
+    static const struct {
+      GTLS_Tls12Suite suite;
+      const char * cred;
+      const char * host;
+      GTLS_Group group;
+    } s12[6] = {
+      {GTLS_TLS12_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, "p256", "www.example.com", GTLS_GROUP_X25519},
+      {GTLS_TLS12_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, "p384", "p384.example.com", GTLS_GROUP_SECP384R1},
+      {GTLS_TLS12_ECDHE_RSA_WITH_AES_128_GCM_SHA256, "rsa", "rsa.example.com", GTLS_GROUP_SECP256R1},
+      {GTLS_TLS12_ECDHE_RSA_WITH_AES_256_GCM_SHA384, "rsa", "rsa.example.com", GTLS_GROUP_X25519},
+      {GTLS_TLS12_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, "rsa", "rsa.example.com", GTLS_GROUP_SECP384R1},
+      {GTLS_TLS12_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, "ed", "ed.example.com", GTLS_GROUP_X25519},
+    };
+
+    for (i = 0; i < 6; i++) {
+      printf("-- TLS 1.2 loopback and resumption, suite %04x, feed size 5\n", (unsigned)s12[i].suite);
+      loopback12(dir, s12[i].suite, s12[i].cred, s12[i].host, s12[i].group, 5);
+    }
+    printf("-- TLS 1.2 loopback and resumption, whole and one byte at a time\n");
+    loopback12(dir, s12[0].suite, s12[0].cred, s12[0].host, s12[0].group, 0);
+    loopback12(dir, s12[4].suite, s12[4].cred, s12[4].host, s12[4].group, 1);
   }
   printf("%d checks failed\n", failures);
   return failures == 0 ? 0 : 1;
