@@ -1128,12 +1128,16 @@ static size_t split12(const unsigned char * p, size_t n, Rec12 * out) {
 }
 
 /* The handshake messages before ChangeCipherSpec, into @p hs; their offsets
- * into @p off and @p mlen; the index of the first protected record in *first. */
-static size_t messages12(const Rec12 * r, size_t nr, unsigned char * hs, size_t * off, size_t * mlen,
-    size_t * first) {
+ * into @p off and @p mlen; the index of the first protected record in *first.
+ * 0 if they do not fit in @p hs_cap bytes or do not split into messages. */
+static size_t messages12(const Rec12 * r, size_t nr, unsigned char * hs, size_t hs_cap, size_t * off,
+    size_t * mlen, size_t * first) {
   size_t i, len = 0, at = 0, k = 0;
 
   for (i = 0; i < nr && r[i].header[0] == 22; i++) {
+    if (r[i].len > hs_cap - len) {
+      return 0; /* more handshake bytes than the trace's messages can be */
+    }
     memcpy(hs + len, r[i].body, r[i].len);
     len += r[i].len;
   }
@@ -1210,7 +1214,7 @@ static void trace12(const char * dir, const char * code, GTLS_Hash hash, size_t 
   }
   for (d = 0; d < 2; d++) {
     nr[d] = split12(t.dir[d], t.dir_len[d], rec[d]);
-    nm[d] = messages12(rec[d], nr[d], hs[d], off[d], mlen[d], &first[d]);
+    nm[d] = messages12(rec[d], nr[d], hs[d], sizeof hs[d], off[d], mlen[d], &first[d]);
   }
   check(nr[0] > 0 && nr[1] > 0, "both directions split into whole records");
   check(nm[0] == 2 && hs[0][off[0][0]] == 1 && hs[0][off[0][1]] == 16,
