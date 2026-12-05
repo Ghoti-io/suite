@@ -1209,7 +1209,7 @@ static void trace12(const char * dir, const char * code, GTLS_Hash hash, size_t 
   unsigned char kb[2 * GTLS_KEY_MAX + 2 * GTLS_IV_LEN], split[sizeof kb];
   const unsigned char * cr;
   const unsigned char * sr;
-  int opened = 1, resealed = 1, same_as_ref = 1, refused = 1;
+  int opened = 1, resealed = 1, same_as_ref = 1, refused = 0;
 
   if (!load_trace12(dir, code, &t)) {
     check(0, "a recorded TLS 1.2 handshake loads");
@@ -1327,7 +1327,8 @@ static void trace12(const char * dir, const char * code, GTLS_Hash hash, size_t 
     gtls_transcript_wipe(&tr);
   }
 
-  /* The control: the randoms swapped give keys that open nothing. */
+  /* The control: the randoms swapped give keys that open nothing. It holds
+   * only if those keys were made and the open was tried and refused. */
   if (gtls_tls12_traffic_keys(t.suite, t.master, sr, cr, &swapped) == GTLS_OK) {
     GTLS_RecordKeys k;
     size_t n = 0;
