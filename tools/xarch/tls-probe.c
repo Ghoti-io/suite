@@ -1059,6 +1059,7 @@ static int load_trace12(const char * dir, const char * code, Trace12 * t) {
   char * line = NULL;
   size_t cap = 0;
   FILE * f;
+  int dup = 0;
 
   memset(t, 0, sizeof *t);
   snprintf(path, sizeof path, "%s/../trace12/%s.trace", dir, code);
@@ -1070,7 +1071,27 @@ static int load_trace12(const char * dir, const char * code, Trace12 * t) {
   while (getline(&line, &cap, f) > 0) {
     size_t n = 0;
     unsigned char * b;
+    unsigned char ** slot = NULL;
+    size_t * slot_len = NULL;
+    size_t skip = 0;
 
+    if (strncmp(line, "c2s ", 4) == 0) {
+      slot = &t->dir[0], slot_len = &t->dir_len[0], skip = 4;
+    } else if (strncmp(line, "s2c ", 4) == 0) {
+      slot = &t->dir[1], slot_len = &t->dir_len[1], skip = 4;
+    } else if (strncmp(line, "app.c2s ", 8) == 0) {
+      slot = &t->app[0], slot_len = &t->app_len[0], skip = 8;
+    } else if (strncmp(line, "app.s2c ", 8) == 0) {
+      slot = &t->app[1], slot_len = &t->app_len[1], skip = 8;
+    }
+    if (slot != NULL) {
+      if (*slot != NULL) {
+        dup = 1; /* a line given twice: the trace is not one connection's */
+      } else {
+        *slot = unhex(line + skip, slot_len);
+      }
+      continue;
+    }
     if (strncmp(line, "suite ", 6) == 0) {
       t->suite = (uint32_t)strtoul(line + 6, NULL, 16);
     } else if (strncmp(line, "keylog CLIENT_RANDOM ", 21) == 0) {
@@ -1085,19 +1106,11 @@ static int load_trace12(const char * dir, const char * code, Trace12 * t) {
         }
       }
       free(b);
-    } else if (strncmp(line, "c2s ", 4) == 0) {
-      t->dir[0] = unhex(line + 4, &t->dir_len[0]);
-    } else if (strncmp(line, "s2c ", 4) == 0) {
-      t->dir[1] = unhex(line + 4, &t->dir_len[1]);
-    } else if (strncmp(line, "app.c2s ", 8) == 0) {
-      t->app[0] = unhex(line + 8, &t->app_len[0]);
-    } else if (strncmp(line, "app.s2c ", 8) == 0) {
-      t->app[1] = unhex(line + 8, &t->app_len[1]);
     }
   }
   free(line);
   fclose(f);
-  return t->suite != 0 && t->keylog && t->dir[0] != NULL && t->dir[1] != NULL && t->app[0] != NULL &&
+  return !dup && t->suite != 0 && t->keylog && t->dir[0] != NULL && t->dir[1] != NULL && t->app[0] != NULL &&
       t->app[1] != NULL;
 }
 
