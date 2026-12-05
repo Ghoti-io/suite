@@ -1043,6 +1043,10 @@ static unsigned char * unhex(const char * s, size_t * n) {
     len++;
   }
   out = malloc(len / 2 + 1);
+  if (out == NULL) {
+    *n = 0;
+    return NULL;
+  }
   for (i = 0; i + 1 < len; i += 2) {
     out[i / 2] = (unsigned char)(hexval(s[i]) * 16 + hexval(s[i + 1]));
   }
@@ -1359,6 +1363,7 @@ static void loopback12(const char * dir, GTLS_Tls12Suite suite, const char * cre
   const char * names[1];
   unsigned char data[2500];
   static unsigned char back[8192];
+  int made;
 
   snprintf(name, sizeof name, "%s-leaf.der", cred);
   leaf = slurp(dir, name, &leaf_len);
@@ -1371,9 +1376,17 @@ static void loopback12(const char * dir, GTLS_Tls12Suite suite, const char * cre
     return;
   }
   names[0] = host;
-  gcert_trust_new(NULL, NULL, &trust);
-  gcert_trust_add_der(trust, ca, ca_len);
-  gcert_key_from_pkcs8(NULL, kd, key_len, &key);
+  made = gcert_trust_new(NULL, NULL, &trust) == GCERT_OK && gcert_trust_add_der(trust, ca, ca_len) == GCERT_OK &&
+      gcert_key_from_pkcs8(NULL, kd, key_len, &key) == GCERT_OK;
+  check(made, "the TLS 1.2 trust store and server key");
+  if (!made) {
+    gcert_trust_free(trust);
+    gcert_key_free(key);
+    free(leaf);
+    free(ca);
+    free(kd);
+    return;
+  }
   gtls_context_config_default(&cc);
   gtls_context_config_default(&sc);
   cc.versions = GTLS_VERSION_TLS12;
@@ -1410,13 +1423,17 @@ static void loopback12(const char * dir, GTLS_Tls12Suite suite, const char * cre
     size_t back_len = 0, w = 0;
     int ok;
 
-    gtls_conn_new(cctx, host, strlen(host), &c);
-    gtls_conn_new_server(sctx, &s);
+    ok = gtls_conn_new(cctx, host, strlen(host), &c) == GTLS_OK && gtls_conn_new_server(sctx, &s) == GTLS_OK;
+    check(ok, "TLS 1.2 connections");
+    if (!ok) {
+      gtls_conn_free(c);
+      gtls_conn_free(s);
+      break;
+    }
     if (round == 1) {
       check(gtls_conn_set_session(c, session, 1700000000) == GTLS_OK, "the TLS 1.2 session is offered");
     }
-    gtls_conn_start(c);
-    gtls_conn_start(s);
+    check(gtls_conn_start(c) == GTLS_OK && gtls_conn_start(s) == GTLS_OK, "both TLS 1.2 ends start");
     for (i = 0; i < 200; i++) {
       int a = carry(c, s, chunk, NULL, NULL);
       int b = carry(s, c, chunk, NULL, NULL);
