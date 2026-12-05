@@ -129,4 +129,20 @@ fi
 grep -E '^\[  FAILED  \] [A-Za-z]' /w/logs/tls-planted-early.test.log | head -3
 echo "caught: RFC 8448's 0-RTT trace and the early-data loopbacks fail over the planted copy"
 echo
+echo "=== the control: the TLS 1.2 key block expanded under another label"
+d=/w/tls-planted-keyblock12
+rm -rf $d; mkdir -p $d && (cd /w/tls && tar cf - --exclude=./build .) | (cd $d && tar xf -) || die "cannot copy the tree"
+f=$d/src/schedule/schedule12.c
+grep -q '"key expansion"' $f || die "the anchor for the planted TLS 1.2 defect is not in schedule12.c (stale patch)"
+sed -i 's|"key expansion"|"key expansiom"|' $f
+cmp -s $f /w/tls/src/schedule/schedule12.c && die "the planted copy equals the original"
+( cd $d && make -j4 PREFIX=$P all > /w/logs/tls-planted-keyblock12.build.log 2>&1 ) \
+  || { tail -20 /w/logs/tls-planted-keyblock12.build.log >&2; die "the planted TLS 1.2 copy did not build"; }
+( cd $d && make PREFIX=$P test TEST_GATES= > /w/logs/tls-planted-keyblock12.test.log 2>&1 )
+if [ $? -eq 0 ]; then
+  die "the planted TLS 1.2 defect was NOT caught: the tests pass over a key block expanded under the wrong label"
+fi
+grep -E '^\[  FAILED  \] [A-Za-z]' /w/logs/tls-planted-keyblock12.test.log | head -3
+echo "caught: the TLS 1.2 known answers and loopbacks fail over the planted copy"
+echo
 echo "PASS"

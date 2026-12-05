@@ -17,7 +17,9 @@
 # wine, and so do RFC 8448's resumed trace and a real client and server resuming
 # a ticket; and RFC 8448's 0-RTT trace and early data through a real client and
 # server pass too; and a planted defect in the key schedule, another in the record
-# nonce, a third in the PSK binder and a fourth in the early secret's label are each caught by the same run. It does not mean the same on a Windows machine: wine
+# nonce, a third in the PSK binder, a fourth in the early secret's label and a
+# fifth in the TLS 1.2 key block's label are each caught by the same run. It
+# does not mean the same on a Windows machine: wine
 # is not Windows (see README.md).
 # Exit status is 0 only if every step held and the planted defect was caught.
 set -u
