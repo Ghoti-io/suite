@@ -34,6 +34,8 @@ Run on `sid-gcc16` on 2026-10-14 and passing: `smoke.sh`, `check.sh`,
 results, and a GCC 16 `-Werror` finding while moving them is a real finding.
 `tls.sh` moved on 2026-12-05: `tls-host.sh` runs it on `sid-gcc16` unless
 `XARCH_IMAGE` names another image, and it passed on both that and `deb13`.
+`certificate.sh` (2026-12-07) starts there the same way, through
+`certificate-host.sh`, and passed on both.
 
 The original image, still used by the scripts above that have not moved:
 
@@ -413,6 +415,32 @@ transcript) must each make the comparison fail. It runs on
 image, and prints the compilers it used; on `deb13` the cross compilers are
 GCC 14, so a result from there is a GCC 14 result. It is not `make test`: the probe is a program, not the unit
 tests, because the plain image has no C++ cross compiler.
+
+## `certificate`: `certificate-host.sh` and `certificate.sh` (libs/certificate, 2026-12-07)
+
+```bash
+libs/certificate/tools/pkits/fetch.sh                    # once: the NIST PKITS certificates
+suite/tools/xarch/certificate-host.sh [scratch-dir]      # default /tmp/certificate-xarch
+```
+
+`certificate-host.sh` stages cutil, security, unicode and certificate **as
+committed** and runs `certificate.sh` in this image with the PKITS certificates
+mounted. `certificate.sh` compiles all the sources of the four libraries for
+each of the seven targets, with each library's own flags and `-Werror`, and
+links `certificate-probe.c`, which parses every PKITS certificate and walks its
+`extendedKeyUsage`, compares every subject with every issuer and subject
+(RFC 5280 section 7.1, RFC 4518), and builds every PKITS end-entity certificate
+to the PKITS anchor under four sets of RFC 5280 section 6.1 policy inputs with
+name constraints applied, printing each result, reason, path and policy set.
+`tls.sh` compiles certificate on the same targets but reaches only the chains
+its handshakes verify; this reaches name comparison, policy processing and name
+constraints over the whole PKITS set. It requires **every target's output to
+equal the host's byte for byte**, and four planted defects on aarch64 (ASCII
+case folding of names left out, `policyMappings` ignored, excluded
+name-constraint subtrees ignored, an `extendedKeyUsage` walk that skips its
+first purpose) must each make the output differ. It runs on `sid-gcc16` unless
+`XARCH_IMAGE` names another image. It is not `make test`, for the same reason
+as `tls.sh`.
 
 
 ## CPU features under qemu CPU models: `jit-x86-cpu.sh` (runtime-jit, 2026-10-10)
