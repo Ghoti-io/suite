@@ -28,6 +28,7 @@ build() {              # $1 = library
 }
 build cutil
 build security
+build unicode
 build certificate
 build tls
 

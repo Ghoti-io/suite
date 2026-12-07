@@ -6,7 +6,7 @@
 # client against a real server), and the recorded OpenSSL TLS 1.2 handshakes
 # and a real TLS 1.2 client and server too.
 #
-# Run it in the ghoti-xarch image, from the directory holding suite/ and libs/, with the four
+# Run it in the ghoti-xarch image, from the directory holding suite/ and libs/, with the five
 # libraries staged as committed at /deps (suite/tools/xarch/tls-host.sh does both):
 #
 #   podman run --rm -v "$PWD:/work:ro,z" -v /tmp/tls-xarch/deps:/deps:ro,z \
@@ -17,7 +17,7 @@
 #   1. Checks the machinery: the aarch64 build is an aarch64 ELF, it does not
 #      run on this host without qemu, and under qemu it does. A foreign result
 #      that was quietly the host's would pass everything below.
-#   2. For each target, compiles ALL the sources of cutil, security,
+#   2. For each target, compiles ALL the sources of cutil, security, unicode,
 #      certificate and tls, each with its own library's flags and -Werror, and
 #      links tls-probe.c against the objects. The probe reads the vectors
 #      tools/extract-rfc8448.py wrote from the pinned RFC text and drives the
@@ -69,11 +69,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 WORK=/work
 DEPS=${DEPS:-/deps}
-for l in cutil security certificate tls; do
+for l in cutil security unicode certificate tls; do
   [ -d "$DEPS/$l/src" ] || { echo "tls.sh: no $DEPS/$l/src (tls-host.sh stages the libraries as committed)" >&2; exit 2; }
 done
 CUTIL=$DEPS/cutil
 SECURITY=$DEPS/security
+UNICODE=$DEPS/unicode
 CERT=$DEPS/certificate
 TLS=$DEPS/tls
 B=${B:-/tmp/xarch-tls}
@@ -86,7 +87,8 @@ case "$B" in
     echo "tls.sh: refusing B='$B' (it is deleted and recreated)" >&2; exit 2 ;;
 esac
 rm -rf "$B"
-mkdir -p "$B/include/ghoti.io/cutil" "$B/include/ghoti.io/security" "$B/include/ghoti.io/certificate" "$B/include/ghoti.io/tls"
+mkdir -p "$B/include/ghoti.io/cutil" "$B/include/ghoti.io/security" "$B/include/ghoti.io/unicode" \
+  "$B/include/ghoti.io/certificate" "$B/include/ghoti.io/tls"
 
 gen() {   # NAME GUARD UPPER
   cat > "$B/include/ghoti.io/$1/libver_gen.h" <<H
@@ -102,10 +104,11 @@ H
 }
 gen cutil GHOTIIO_CUTIL_LIBVER_GEN_H CUTIL
 gen security GHOTI_IO_GSEC_LIBVER_GEN_H SECURITY
+gen unicode GHOTI_IO_GUNI_LIBVER_GEN_H UNICODE
 gen certificate GHOTI_IO_GCERT_LIBVER_GEN_H CERTIFICATE
 gen tls GHOTI_IO_GTLS_LIBVER_GEN_H TLS
 
-DEPINC="-I $CUTIL/include -I $SECURITY/include -I $CERT/include -I $TLS/include"
+DEPINC="-I $CUTIL/include -I $SECURITY/include -I $UNICODE/include -I $CERT/include -I $TLS/include"
 # Each library with the flags its own Makefile uses,
 # so a warning the host compiler does not raise but this one does is a failure.
 # security's and certificate's 32-bit -Wtype-limits findings and cutil's
@@ -114,6 +117,7 @@ DEPINC="-I $CUTIL/include -I $SECURITY/include -I $CERT/include -I $TLS/include"
 # layer refuses to build with a 32-bit off_t, which i686 still has by default.
 CUFLAGS="-pedantic-errors -Wall -Wextra -Werror -Wno-error=maybe-uninitialized -Wno-error=unused-function -Wfatal-errors -std=c17 -D_FILE_OFFSET_BITS=64 -O2 -g -fvisibility=hidden -DGHOTIIO_CUTIL_BUILD"
 SEFLAGS="-pedantic-errors -Wall -Wextra -Werror -Wno-error=type-limits -Wfloat-conversion -fstrict-aliasing -Wstrict-aliasing=1 -Wno-error=unused-function -Wfatal-errors -std=c17 -O2 -g -fvisibility=hidden -DGSEC_BUILD"
+UNFLAGS="-pedantic-errors -Wall -Wextra -Werror -Wfloat-conversion -fstrict-aliasing -Wstrict-aliasing=1 -Wno-error=unused-function -Wfatal-errors -std=c17 -O2 -g -fvisibility=hidden -DGUNI_BUILD"
 CEFLAGS="-pedantic-errors -Wall -Wextra -Werror -Wno-error=type-limits -Wfloat-conversion -fstrict-aliasing -Wstrict-aliasing=1 -Wno-error=unused-function -Wfatal-errors -std=c17 -O2 -g -fvisibility=hidden -DGCERT_BUILD"
 TLFLAGS="-pedantic-errors -Wall -Wextra -Werror -Wfloat-conversion -fstrict-aliasing -Wstrict-aliasing=1 -Wno-error=unused-function -Wfatal-errors -std=c17 -O2 -g -fvisibility=hidden -DGTLS_BUILD"
 JOBS=${JOBS:-$(nproc)}
@@ -134,7 +138,7 @@ compile_tree() {
   return $bad
 }
 
-# build_deps NAME CC [QEMU]: cutil, security and certificate, whole, for one
+# build_deps NAME CC [QEMU]: cutil, security, unicode and certificate, whole, for one
 # target -> $B/NAME/deps/*.o and the target's cutil float.h.
 build_deps() {
   local name=$1 cc=$2 qemu=${3:-} d=$B/$1
@@ -148,6 +152,7 @@ build_deps() {
   local inc="$DEPINC -I $d/include -I $B/include"
   compile_tree cutil "$CUFLAGS" "$inc" "$d/deps" "$cc" "$CUTIL" &&
   compile_tree security "$SEFLAGS" "$inc" "$d/deps" "$cc" "$SECURITY" &&
+  compile_tree unicode "$UNFLAGS" "$inc" "$d/deps" "$cc" "$UNICODE" &&
   compile_tree certificate "$CEFLAGS" "$inc" "$d/deps" "$cc" "$CERT"
 }
 
@@ -187,7 +192,7 @@ else
   echo "   the aarch64 binary does not run natively (as it must not)"
 fi
 [ $status -eq 0 ] || exit 1
-echo "   dependencies built whole for aarch64: $(ls "$B"/aarch64-linux-gnu/deps/*.o | wc -l) objects (cutil, security, certificate)"
+echo "   dependencies built whole for aarch64: $(ls "$B"/aarch64-linux-gnu/deps/*.o | wc -l) objects (cutil, security, unicode, certificate)"
 
 echo
 echo "== the host (the control)"

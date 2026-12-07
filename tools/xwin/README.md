@@ -307,13 +307,18 @@ now reads its own lines. This is wine, not Windows.
 ## Certificate and security: `certificate.sh` (certificate, 2026-10-06)
 
 ```bash
-suite/tools/xwin/certificate.sh [scratch-dir]          # certificate's 161 tests
+suite/tools/xwin/certificate.sh [scratch-dir]          # certificate's 231 tests
 WITH_SECURITY=1 suite/tools/xwin/certificate.sh        # and security's 120
 ```
 
-Cross-builds cutil, `security` and `certificate` for win64 with **their own
-Makefiles**, all three as committed (`git archive HEAD`, so a working tree's
-half-edit is not what is tested), and runs the unit tests under wine. It checks
+Cross-builds cutil, `security`, `unicode` and `certificate` for win64 with
+**their own Makefiles**, all four as committed (`git archive HEAD`, so a
+working tree's half-edit is not what is tested), and runs the unit tests under
+wine. `unicode` is there because certificate compares distinguished names by
+RFC 4518, which needs its normalization and case folding. The NIST PKITS data
+certificate's tests read is fetched into the staged tree by certificate's
+`tools/pkits/fetch.sh` (a copy the checkout already holds is reused, and the
+hash is checked either way). It checks
 that an object carries `-export:` directives and the DLL exports the API, and
 plants a conversion that turns a bad signature into success and requires the
 same run to fail. Exit 0 only if every step held.
@@ -369,7 +374,7 @@ exception dispatch or guard-page growth does.
 suite/tools/xwin/tls.sh [scratch-dir]            # default /tmp/xwin-tls
 ```
 
-Cross-builds cutil, security, certificate and tls for win64 **with their own
+Cross-builds cutil, security, unicode, certificate and tls for win64 **with their own
 Makefiles** (each taken as committed, `git archive HEAD`) and runs tls's unit
 tests under wine through `m1-win.sh`; `tls-win.sh` is the part that runs inside
 `ghoti-cross-mingw64:deb13`. It requires the DLL to carry the `dllexport` arm of

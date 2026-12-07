@@ -385,9 +385,9 @@ and not `make test`.
 suite/tools/xarch/tls-host.sh [scratch-dir]      # default /tmp/tls-xarch
 ```
 
-`tls-host.sh` stages cutil, security, certificate and tls **as committed** (`git
-archive HEAD`, because a checkout may be mid-edit) and runs
-`tls.sh` in this image. `tls.sh` compiles all the sources of the four libraries
+`tls-host.sh` stages cutil, security, unicode, certificate and tls **as
+committed** (`git archive HEAD`, because a checkout may be mid-edit) and runs
+`tls.sh` in this image. `tls.sh` compiles all the sources of the five libraries
 for each of the seven targets, with each library's own flags and `-Werror`, and
 links `tls-probe.c`, which drives RFC 8448's traces (the client's handshake,
 HelloRetryRequest, the record layer, the server's flight, the resumed handshake

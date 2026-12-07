@@ -1,16 +1,16 @@
 #!/bin/bash
-# Cross-compiles cutil, security, certificate and tls for win64 with their own
-# Makefiles and runs tls's unit tests under wine, with controls that must
+# Cross-compiles cutil, security, unicode, certificate and tls for win64 with
+# their own Makefiles and runs tls's unit tests under wine, with controls that must
 # fail.
 # Host side: needs podman, rsync, wine and googletest sources.
 #
 #   suite/tools/xwin/tls.sh [scratch-dir]      (default /tmp/xwin-tls)
 #
-# All four libraries are taken as COMMITTED (git archive HEAD), not as the
-# working tree stands: one of them may be mid-edit, and what
-# is being tested is tls against certificate, security and cutil as they are.
+# All five libraries are taken as COMMITTED (git archive HEAD), not as the
+# working tree stands: one of them may be mid-edit, and what is being tested
+# is tls against certificate, unicode, security and cutil as they are.
 #
-# What a green run means: the Windows arms of the four Makefiles build the
+# What a green run means: the Windows arms of the five Makefiles build the
 # libraries and tls's tests with the real Windows headers; the DLL carries the
 # dllexport arm of GTLS_API; every unit test, the RFC 8448 known answers and
 # the loopback of a real client against a real server among them, passes under
@@ -34,7 +34,7 @@ done
 [ -d /usr/src/googletest ] || { echo "tls.sh: the host needs googletest sources in /usr/src/googletest" >&2; exit 2; }
 
 mkdir -p "$W/logs"
-for lib in cutil security certificate tls; do
+for lib in cutil security unicode certificate tls; do
   rm -rf "$W/$lib" && mkdir -p "$W/$lib" &&
     git -C "$ROOT/libs/$lib" archive HEAD | tar -x -C "$W/$lib" || exit 2
 done

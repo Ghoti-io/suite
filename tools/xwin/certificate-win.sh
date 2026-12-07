@@ -28,6 +28,7 @@ build() {              # $1 = library
 }
 build cutil
 build security
+build unicode
 build certificate
 
 cd /w/certificate || exit 2
@@ -60,7 +61,7 @@ run_tests() {          # $1 = library, $2 = the count it must be
 
 echo
 echo "=== certificate's unit tests, under wine (make test, the gates cleared: they are Linux's)"
-run_tests certificate 171
+run_tests certificate 231
 if [ "${WITH_SECURITY:-0}" = 1 ]; then
   echo
   echo "=== security's unit tests, under wine"
