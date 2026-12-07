@@ -19,13 +19,17 @@
  * Then TLS 1.2: the OpenSSL handshakes recorded in DIR/../trace12, every record
  * opened and sealed again byte for byte and both Finished messages computed,
  * and a real TLS 1.2 client and server for each suite, through a full
- * handshake with a ticket and a resumption from it.
+ * handshake with a ticket and a resumption from it. Then client
+ * authentication in both versions: required and given, declined, refused for
+ * an empty Certificate, a ticket carrying the identity resumed, the client's
+ * CertificateVerify verified by the probe over the transcript it rebuilds,
+ * and TLS 1.3 post-handshake authentication after a KeyUpdate.
  * It prints one line per check. The output is the same on every target
  * or something is wrong with that target, which is what the script compares;
  * the exit status is non-zero if any check failed.
  *
  *   tls-probe DIR     DIR holds simple-1rtt.vec, hrr.vec and resumed.vec; DIR/../pki the
- *                     test credentials; DIR/../trace12 the recorded TLS 1.2 handshakes
+ *                     test credentials, client-leaf and client-ca among them; DIR/../trace12 the recorded TLS 1.2 handshakes
  */
 
 #include <ghoti.io/tls/tls.h>
@@ -1517,6 +1521,651 @@ static void loopback12(const char * dir, GTLS_Tls12Suite suite, const char * cre
   free(kd);
 }
 
+/* ---------------------------------------------------- client authentication */
+
+/*
+ * A server that asks for the client's certificate, in both versions, over the
+ * record stream: an authenticated handshake, a client that declines under
+ * REQUEST and one refused under REQUIRE for sending none, a resumption of a
+ * ticket that carries the client's identity, and (TLS 1.3) a request after
+ * the handshake and a KeyUpdate. The client's CertificateVerify is checked a
+ * second time by the probe itself, over the transcript it rebuilds from what
+ * went over the wire (TLS 1.3 through the message interface, TLS 1.2 from the
+ * plaintext handshake records), so that a defect both ends share, such as the
+ * wrong context string or the wrong bytes on both sides, cannot pass. Only
+ * verdicts and the peer leaf's digest are printed: an ECDSA signature need not
+ * be the same twice.
+ */
+
+#define MTLS_LOG 32768u
+
+typedef struct {
+  unsigned char * sleaf;
+  unsigned char * sca;
+  unsigned char * skd;
+  unsigned char * cleaf;
+  unsigned char * cca;
+  unsigned char * ckd;
+  size_t sleaf_len, sca_len, skd_len, cleaf_len, cca_len, ckd_len;
+  GCERT_TrustStore * ctrust;   /* the client's: the server's CA */
+  GCERT_TrustStore * strust;   /* the server's: the client CA */
+  GCERT_Key * skey;
+  GCERT_Key * ckey;
+  const void * schain[1];
+  size_t slens[1];
+  const void * cchain[1];
+  size_t clens[1];
+  const char * names[1];
+  GTLS_Identity sid, cid;
+  GTLS_TicketKey tk;
+  GTLS_Suite suite;
+  GTLS_Tls12Suite suite12;
+  GTLS_Group group;
+  GTLS_ContextConfig cc, sc;
+  GTLS_Context * cctx;
+  GTLS_Context * sctx;
+  const char * host;
+} Mtls;
+
+static void mtls_free(Mtls * m) {
+  gtls_context_free(m->cctx);
+  gtls_context_free(m->sctx);
+  gcert_trust_free(m->ctrust);
+  gcert_trust_free(m->strust);
+  gcert_key_free(m->skey);
+  gcert_key_free(m->ckey);
+  free(m->sleaf);
+  free(m->sca);
+  free(m->skd);
+  free(m->cleaf);
+  free(m->cca);
+  free(m->ckd);
+  memset(m, 0, sizeof *m);
+}
+
+/*
+ * The server (TLS 1.3: the Ed25519 one; TLS 1.2: the P-256 one, under
+ * ECDHE-ECDSA with AES-128-GCM) asking in @p mode and trusting the client CA,
+ * and a client holding the P-256 client identity when @p with_id. @p tickets
+ * gives the server a ticket key; @p pha turns on post-handshake
+ * authentication at both ends.
+ */
+static int mtls_init(Mtls * m, const char * dir, int v12, GTLS_ClientAuthMode mode, int with_id, int tickets,
+    int pha) {
+  int made;
+
+  memset(m, 0, sizeof *m);
+  m->sleaf = slurp(dir, v12 ? "p256-leaf.der" : "ed-leaf.der", &m->sleaf_len);
+  m->sca = slurp(dir, v12 ? "p256-ca.der" : "ed-ca.der", &m->sca_len);
+  m->skd = slurp(dir, v12 ? "p256-leaf.pkcs8" : "ed-leaf.pkcs8", &m->skd_len);
+  m->cleaf = slurp(dir, "client-leaf.der", &m->cleaf_len);
+  m->cca = slurp(dir, "client-ca.der", &m->cca_len);
+  m->ckd = slurp(dir, "client-leaf.pkcs8", &m->ckd_len);
+  if (m->sleaf == NULL || m->sca == NULL || m->skd == NULL || m->cleaf == NULL || m->cca == NULL || m->ckd == NULL) {
+    mtls_free(m);
+    failures++;
+    return 0;
+  }
+  m->host = v12 ? "www.example.com" : "ed.example.com";
+  made = gcert_trust_new(NULL, NULL, &m->ctrust) == GCERT_OK &&
+      gcert_trust_add_der(m->ctrust, m->sca, m->sca_len) == GCERT_OK &&
+      gcert_trust_new(NULL, NULL, &m->strust) == GCERT_OK &&
+      gcert_trust_add_der(m->strust, m->cca, m->cca_len) == GCERT_OK &&
+      gcert_key_from_pkcs8(NULL, m->skd, m->skd_len, &m->skey) == GCERT_OK &&
+      gcert_key_from_pkcs8(NULL, m->ckd, m->ckd_len, &m->ckey) == GCERT_OK;
+  gtls_context_config_default(&m->cc);
+  gtls_context_config_default(&m->sc);
+  m->group = GTLS_GROUP_X25519;
+  m->cc.trust = m->ctrust;
+  m->sc.role = GTLS_ROLE_SERVER;
+  m->sc.trust = m->strust;
+  m->sc.client_auth = mode;
+  m->sc.groups = &m->group;
+  m->sc.group_count = 1;
+  if (v12) {
+    m->suite12 = GTLS_TLS12_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256;
+    m->cc.versions = GTLS_VERSION_TLS12;
+    m->sc.versions = GTLS_VERSION_TLS12;
+    m->cc.tls12_suites = &m->suite12;
+    m->cc.tls12_suite_count = 1;
+    m->sc.tls12_suites = &m->suite12;
+    m->sc.tls12_suite_count = 1;
+  } else {
+    /* Under TLS 1.2 the client's groups also name the curves its server's
+     * ECDSA certificate may be on (RFC 8422 section 5.1), so it keeps its
+     * defaults there. */
+    m->cc.groups = &m->group;
+    m->cc.group_count = 1;
+    m->suite = GTLS_SUITE_AES_128_GCM_SHA256;
+    m->sc.suites = &m->suite;
+    m->sc.suite_count = 1;
+  }
+  m->schain[0] = m->sleaf;
+  m->slens[0] = m->sleaf_len;
+  m->names[0] = m->host;
+  m->sid.chain = m->schain;
+  m->sid.chain_lens = m->slens;
+  m->sid.chain_count = 1;
+  m->sid.key = m->skey;
+  m->sid.names = m->names;
+  m->sid.name_count = 1;
+  m->sc.identities = &m->sid;
+  m->sc.identity_count = 1;
+  if (with_id) {
+    m->cchain[0] = m->cleaf;
+    m->clens[0] = m->cleaf_len;
+    m->cid.chain = m->cchain;
+    m->cid.chain_lens = m->clens;
+    m->cid.chain_count = 1;
+    m->cid.key = m->ckey;
+    m->cc.identities = &m->cid;
+    m->cc.identity_count = 1;
+  }
+  if (tickets) {
+    memset(&m->tk, 0x7c, sizeof m->tk);
+    m->tk.not_before = 1699990000;
+    m->tk.not_after = 1700100000;
+    m->sc.ticket_keys = &m->tk;
+    m->sc.ticket_key_count = 1;
+  } else {
+    m->sc.ticket_count = 0;
+  }
+  if (pha) {
+    m->cc.post_handshake_auth = 1;
+    m->sc.post_handshake_auth = 1;
+  }
+  made = made && gtls_context_new(NULL, &m->cc, &m->cctx) == GTLS_OK && gtls_context_new(NULL, &m->sc, &m->sctx) == GTLS_OK;
+  check(made, "client-authentication contexts");
+  if (!made) {
+    mtls_free(m);
+  }
+  return made;
+}
+
+/** carry(), keeping a copy of what @p from sent in @p log. */
+static int carry_log(GTLS_Conn * from, GTLS_Conn * to, size_t chunk, unsigned char * log, size_t * log_len) {
+  const unsigned char * p = NULL;
+  size_t n = 0;
+
+  if (log != NULL && gtls_conn_stream_output(from, &p, &n) == GTLS_OK && n != 0) {
+    if (*log_len + n <= MTLS_LOG) {
+      memcpy(log + *log_len, p, n);
+      *log_len += n;
+    } else {
+      *log_len = MTLS_LOG + 1u;   /* too long: the independent check fails */
+    }
+  }
+  return carry(from, to, chunk, NULL, NULL);
+}
+
+/** New connections from @p m's contexts, @p session offered if not NULL, carried until quiet. */
+static int mtls_connect(Mtls * m, GTLS_Conn ** c, GTLS_Conn ** s, const GTLS_Session * session, size_t chunk,
+    unsigned char * clog, size_t * clog_len, unsigned char * slog, size_t * slog_len) {
+  size_t i;
+
+  *c = NULL;
+  *s = NULL;
+  if (gtls_conn_new(m->cctx, m->host, strlen(m->host), c) != GTLS_OK || gtls_conn_new_server(m->sctx, s) != GTLS_OK) {
+    return 0;
+  }
+  if (session != NULL && gtls_conn_set_session(*c, session, 1700000000) != GTLS_OK) {
+    return 0;
+  }
+  if (gtls_conn_start(*c) != GTLS_OK || gtls_conn_start(*s) != GTLS_OK) {
+    return 0;
+  }
+  for (i = 0; i < 200; i++) {
+    int a = carry_log(*c, *s, chunk, clog, clog_len);
+    int b = carry_log(*s, *c, chunk, slog, slog_len);
+
+    if (a < 0 || b < 0 || (a == 0 && b == 0)) {
+      break;
+    }
+  }
+  return 1;
+}
+
+static const char * cauth_name(GTLS_ClientAuthStatus st) {
+  switch (st) {
+    case GTLS_CLIENT_AUTH_NOT_REQUESTED: return "not-requested";
+    case GTLS_CLIENT_AUTH_DECLINED: return "declined";
+    case GTLS_CLIENT_AUTH_DECLINED_NONE_CONFIGURED: return "declined-none-configured";
+    case GTLS_CLIENT_AUTH_DECLINED_NONE_FITTED: return "declined-none-fitted";
+    case GTLS_CLIENT_AUTH_DECLINED_BY_CALLBACK: return "declined-by-callback";
+    case GTLS_CLIENT_AUTH_AUTHENTICATED: return "authenticated";
+    case GTLS_CLIENT_AUTH_REFUSED: return "refused";
+    case GTLS_CLIENT_AUTH_PENDING: return "pending";
+  }
+  return "?";
+}
+
+/** Prints what @p conn reports and checks it is @p want. */
+static void cauth_is(const GTLS_Conn * conn, const char * who, GTLS_ClientAuthStatus want, const char * what) {
+  GTLS_ClientAuthStatus st = GTLS_CLIENT_AUTH_PENDING;
+  size_t id = 99;
+  GTLS_Result r = gtls_conn_client_auth(conn, &st, &id);
+  char line[200];
+
+  if (r == GTLS_OK && st == GTLS_CLIENT_AUTH_AUTHENTICATED && strcmp(who, "client") == 0) {
+    printf("info %s: client_auth %s, identity %zu\n", who, cauth_name(st), id);
+  } else {
+    printf("info %s: client_auth %s (result %d)\n", who, r == GTLS_OK ? cauth_name(st) : "-", (int)r);
+  }
+  snprintf(line, sizeof line, "%s: %s", what, cauth_name(want));
+  check(r == GTLS_OK && st == want && (st != GTLS_CLIENT_AUTH_AUTHENTICATED || strcmp(who, "client") != 0 || id == 0),
+      line);
+}
+
+/** Prints the digest of the server's view of the client's leaf and checks it is @p m's (or that there is none). */
+static void peer_leaf_is(const Mtls * m, const GTLS_Conn * s, int present, const char * what) {
+  const unsigned char * der = NULL;
+  size_t n = 1, i;
+  unsigned char d[32];
+  GTLS_Result r = gtls_conn_peer_certificate(s, &der, &n);
+
+  if (r == GTLS_OK && n != 0 && gsec_sha256(der, n, d) == GSEC_OK) {
+    printf("info server: peer leaf %zu bytes, sha256 ", n);
+    for (i = 0; i < sizeof d; i++) {
+      printf("%02x", d[i]);
+    }
+    printf("\n");
+  } else {
+    printf("info server: peer leaf none (result %d)\n", (int)r);
+  }
+  check(r == GTLS_OK && (present ? n == m->cleaf_len && memcmp(der, m->cleaf, n) == 0 : n == 0), what);
+}
+
+/** When a connection that should have completed did not, what each end says. */
+static void why(const GTLS_Conn * c, const GTLS_Conn * s) {
+  if (!gtls_conn_is_connected(c) || !gtls_conn_is_connected(s)) {
+    printf("info not connected: client failure %d alert %u peer alert %u; server failure %d alert %u peer alert %u\n",
+        (int)gtls_conn_failure(c), gtls_conn_alert(c), gtls_conn_peer_alert(c), (int)gtls_conn_failure(s),
+        gtls_conn_alert(s), gtls_conn_peer_alert(s));
+  }
+}
+
+/** Client data to the server and back, after whatever happened. */
+static int mtls_data(GTLS_Conn * c, GTLS_Conn * s, size_t chunk, unsigned seed) {
+  unsigned char data[1500];
+  static unsigned char back[8192];
+  size_t back_len = 0, w = 0, i;
+  int ok;
+
+  for (i = 0; i < sizeof data; i++) {
+    data[i] = (unsigned char)(i * 9 + seed);
+  }
+  ok = gtls_conn_write(c, data, sizeof data, &w) == GTLS_OK && w == sizeof data;
+  for (i = 0; i < 40; i++) {
+    int a = carry(c, s, chunk, back, &back_len);
+    int b = carry(s, c, chunk, NULL, NULL);
+
+    if (a == 0 && b == 0) {
+      break;
+    }
+  }
+  ok = ok && back_len == sizeof data && memcmp(back, data, sizeof data) == 0;
+  back_len = 0;
+  ok = ok && gtls_conn_write(s, data, 700, &w) == GTLS_OK && w == 700;
+  for (i = 0; i < 40; i++) {
+    int a = carry(s, c, chunk, back, &back_len);
+    int b = carry(c, s, chunk, NULL, NULL);
+
+    if (a == 0 && b == 0) {
+      break;
+    }
+  }
+  return ok && back_len == 700 && memcmp(back, data, 700) == 0;
+}
+
+/** The handshake messages of the type-22 records in @p log before the first ChangeCipherSpec. */
+static size_t hs_before_ccs(const unsigned char * log, size_t n, unsigned char * out, size_t cap) {
+  size_t at = 0, len = 0;
+
+  if (n > MTLS_LOG) {
+    return 0;
+  }
+  while (at + 5 <= n) {
+    size_t rl = ((size_t)log[at + 3] << 8) | log[at + 4];
+
+    if (at + 5 + rl > n || log[at] == 20) {
+      break;
+    }
+    if (log[at] == 22 && len + rl <= cap) {
+      memcpy(out + len, log + at + 5, rl);
+      len += rl;
+    }
+    at += 5 + rl;
+  }
+  return len;
+}
+
+/** The offset of the @p k-th message (0-based) in @p hs, or n when there is none; its type and length out. */
+static size_t nth_msg(const unsigned char * hs, size_t n, size_t k, unsigned * type, size_t * len) {
+  size_t at = 0, i = 0;
+
+  while (at + 4 <= n) {
+    size_t ml = ((size_t)hs[at + 1] << 16) | ((size_t)hs[at + 2] << 8) | hs[at + 3];
+
+    if (at + 4 + ml > n) {
+      break;
+    }
+    if (i == k) {
+      *type = hs[at];
+      *len = 4 + ml;
+      return at;
+    }
+    at += 4 + ml;
+    i++;
+  }
+  *type = 0;
+  *len = 0;
+  return n;
+}
+
+/*
+ * TLS 1.2: the client's CertificateVerify, verified by the probe over the
+ * handshake messages from the ClientHello through the ClientKeyExchange as
+ * they went over the wire (RFC 5246 section 7.4.8), and refused over those
+ * bytes less one (so the check is seen to discriminate).
+ */
+static void cv12_independent(const Mtls * m, const unsigned char * clog, size_t clog_len, const unsigned char * slog,
+    size_t slog_len) {
+  static unsigned char chs[MTLS_LOG], shs[MTLS_LOG], tr[2 * MTLS_LOG];
+  size_t cn = hs_before_ccs(clog, clog_len, chs, sizeof chs);
+  size_t sn = hs_before_ccs(slog, slog_len, shs, sizeof shs);
+  size_t off[4], len[4], k, tn = 0;
+  unsigned type[4];
+  GCERT_X509 leaf;
+  int ok;
+
+  for (k = 0; k < 4; k++) {
+    off[k] = nth_msg(chs, cn, k, &type[k], &len[k]);
+  }
+  ok = type[0] == 1 && type[1] == 11 && type[2] == 16 && type[3] == 15 && sn != 0;
+  check(ok, "TLS 1.2: the client sent ClientHello, Certificate, ClientKeyExchange and CertificateVerify in clear");
+  if (!ok) {
+    return;
+  }
+  memcpy(tr, chs + off[0], len[0]);
+  tn = len[0];
+  memcpy(tr + tn, shs, sn);
+  tn += sn;
+  memcpy(tr + tn, chs + off[1], len[1] + len[2]);   /* Certificate and ClientKeyExchange, adjacent */
+  tn += len[1] + len[2];
+  {
+    const unsigned char * cv = chs + off[3] + 4;
+    unsigned scheme = ((unsigned)cv[0] << 8) | cv[1];
+    size_t sl = ((size_t)cv[2] << 8) | cv[3];
+
+    printf("info TLS 1.2 client CertificateVerify scheme %04x\n", scheme);
+    ok = 4 + sl == len[3] - 4 && gcert_x509_parse(m->cleaf, m->cleaf_len, &leaf) == GCERT_OK;
+    check(ok && gcert_x509_verify_signature_tls12(&leaf, (GCERT_SigScheme)scheme, tr, tn, cv + 4, sl) == GCERT_OK,
+        "TLS 1.2: the client's CertificateVerify verifies over the handshake as sent");
+    check(ok && gcert_x509_verify_signature_tls12(&leaf, (GCERT_SigScheme)scheme, tr, tn - 1, cv + 4, sl) != GCERT_OK,
+        "TLS 1.2: and not over one byte less");
+  }
+}
+
+/** One handshake under @p mode, with or without a client identity, and what each end reports. */
+static void client_auth_run(const char * dir, int v12, GTLS_ClientAuthMode mode, int with_id, size_t chunk) {
+  static unsigned char clog[MTLS_LOG + 1], slog[MTLS_LOG + 1];
+  size_t clog_len = 0, slog_len = 0;
+  Mtls m;
+  GTLS_Conn * c = NULL;
+  GTLS_Conn * s = NULL;
+
+  if (!mtls_init(&m, dir, v12, mode, with_id, 0, 0)) {
+    return;
+  }
+  check(mtls_connect(&m, &c, &s, NULL, chunk, clog, &clog_len, slog, &slog_len), "the connections start");
+  if (with_id || mode == GTLS_CLIENT_AUTH_REQUEST) {
+    why(c, s);
+  }
+  if (with_id) {
+    check(gtls_conn_is_connected(c) && gtls_conn_is_connected(s), "an authenticated handshake completes");
+    cauth_is(s, "server", GTLS_CLIENT_AUTH_AUTHENTICATED, "the server reports the client");
+    cauth_is(c, "client", GTLS_CLIENT_AUTH_AUTHENTICATED, "the client reports what it sent");
+    peer_leaf_is(&m, s, 1, "the server holds the client's certificate");
+    check(mtls_data(c, s, chunk, 3), "data both ways after it");
+    if (v12) {
+      cv12_independent(&m, clog, clog_len, slog, slog_len);
+    }
+  } else if (mode == GTLS_CLIENT_AUTH_REQUEST) {
+    check(gtls_conn_is_connected(c) && gtls_conn_is_connected(s), "a declined handshake completes");
+    cauth_is(s, "server", GTLS_CLIENT_AUTH_DECLINED, "the server reports a decline");
+    cauth_is(c, "client", GTLS_CLIENT_AUTH_DECLINED_NONE_CONFIGURED, "the client reports why");
+    peer_leaf_is(&m, s, 0, "and holds no client certificate");
+    check(mtls_data(c, s, chunk, 5), "data both ways after it");
+  } else {
+    /* TLS 1.2 has no certificate_required: handshake_failure (RFC 5246 section 7.4.6). */
+    unsigned alert = v12 ? GTLS_ALERT_HANDSHAKE_FAILURE : GTLS_ALERT_CERTIFICATE_REQUIRED;
+
+    printf("info server: failure %d, alert %u; client: peer alert %u\n", (int)gtls_conn_failure(s),
+        gtls_conn_alert(s), gtls_conn_peer_alert(c));
+    check(!gtls_conn_is_connected(s) && gtls_conn_failure(s) == GTLS_ERR_CERT_REQUIRED && gtls_conn_alert(s) == alert,
+        "the server refuses an empty Certificate");
+    check(gtls_conn_peer_alert(c) == alert, "and the client is told why");
+    cauth_is(s, "server", GTLS_CLIENT_AUTH_REFUSED, "the server reports a refusal");
+  }
+  gtls_conn_free(c);
+  gtls_conn_free(s);
+  mtls_free(&m);
+}
+
+/** A full authenticated handshake with a ticket, and a resumption of it that carries the identity. */
+static void client_auth_resume(const char * dir, int v12, size_t chunk) {
+  Mtls m;
+  GTLS_Session * session = NULL;
+  size_t round;
+
+  if (!mtls_init(&m, dir, v12, GTLS_CLIENT_AUTH_REQUIRE, 1, 1, 0)) {
+    return;
+  }
+  for (round = 0; round < 2; round++) {
+    GTLS_Conn * c = NULL;
+    GTLS_Conn * s = NULL;
+
+    check(mtls_connect(&m, &c, &s, round == 1 ? session : NULL, chunk, NULL, NULL, NULL, NULL),
+        "the connections start");
+    why(c, s);
+    check(gtls_conn_is_connected(c) && gtls_conn_is_connected(s),
+        round == 0 ? "an authenticated handshake with a ticket" : "a resumed authenticated handshake");
+    check(gtls_conn_resumed(c) == (int)round && gtls_conn_resumed(s) == (int)round,
+        round == 0 ? "is not resumed" : "is resumed on both ends");
+    cauth_is(s, "server", GTLS_CLIENT_AUTH_AUTHENTICATED, "the server reports the client");
+    cauth_is(c, "client", GTLS_CLIENT_AUTH_AUTHENTICATED, "the client reports its identity");
+    peer_leaf_is(&m, s, 1, round == 0 ? "the server holds the client's certificate" : "the ticket carried it");
+    check(mtls_data(c, s, chunk, (unsigned)round), "data both ways");
+    if (round == 0) {
+      check(gtls_conn_session_count(c) >= 1 && gtls_conn_session(c, 0, &session) == GTLS_OK,
+          "the client keeps the ticket's session");
+    }
+    gtls_conn_free(c);
+    gtls_conn_free(s);
+  }
+  gtls_session_free(session);
+  mtls_free(&m);
+}
+
+/*
+ * TLS 1.3 post-handshake authentication: a handshake that asks for nothing,
+ * a KeyUpdate both ways with data across it, then a request after it,
+ * answered with the identity (or, without one under REQUEST, declined), and
+ * data after the answer.
+ */
+static void client_auth_pha(const char * dir, int with_id, size_t chunk) {
+  Mtls m;
+  GTLS_Conn * c = NULL;
+  GTLS_Conn * s = NULL;
+  GTLS_ClientAuthMode mode = with_id ? GTLS_CLIENT_AUTH_REQUIRE : GTLS_CLIENT_AUTH_REQUEST;
+  size_t i;
+
+  if (!mtls_init(&m, dir, 0, GTLS_CLIENT_AUTH_NONE, with_id, 0, 1)) {
+    return;
+  }
+  check(mtls_connect(&m, &c, &s, NULL, chunk, NULL, NULL, NULL, NULL), "the connections start");
+  why(c, s);
+  check(gtls_conn_is_connected(c) && gtls_conn_is_connected(s), "a handshake that asks for no certificate");
+  cauth_is(s, "server", GTLS_CLIENT_AUTH_NOT_REQUESTED, "the server has asked for nothing");
+  check(gtls_conn_key_update(c, 1) == GTLS_OK, "the client updates its keys and asks the server to");
+  check(mtls_data(c, s, chunk, 7), "data both ways across the KeyUpdate");
+  check(gtls_conn_request_client_auth(s, mode) == GTLS_OK, "the server asks for a certificate after the handshake");
+  cauth_is(s, "server", GTLS_CLIENT_AUTH_PENDING, "the request is outstanding");
+  for (i = 0; i < 40; i++) {
+    int a = carry(s, c, chunk, NULL, NULL);
+    int b = carry(c, s, chunk, NULL, NULL);
+
+    if (a == 0 && b == 0) {
+      break;
+    }
+  }
+  why(c, s);
+  check(gtls_conn_is_connected(c) && gtls_conn_is_connected(s), "the connection goes on");
+  if (with_id) {
+    GTLS_PeerChain pc;
+
+    cauth_is(s, "server", GTLS_CLIENT_AUTH_AUTHENTICATED, "the answer authenticates the client");
+    cauth_is(c, "client", GTLS_CLIENT_AUTH_AUTHENTICATED, "the client reports what it sent");
+    peer_leaf_is(&m, s, 1, "the server holds the client's certificate");
+    memset(&pc, 0, sizeof pc);
+    check(gtls_conn_peer_chain(s, &pc) == GTLS_OK && pc.count == 1 && pc.post_handshake == 1 && pc.path_count >= 1,
+        "the chain is reported as the post-handshake one, with its path");
+  } else {
+    cauth_is(s, "server", GTLS_CLIENT_AUTH_DECLINED, "the answer declines");
+    cauth_is(c, "client", GTLS_CLIENT_AUTH_DECLINED_NONE_CONFIGURED, "the client reports why");
+    peer_leaf_is(&m, s, 0, "and the server holds no client certificate");
+  }
+  check(mtls_data(c, s, chunk, 11), "data both ways after the answer");
+  gtls_conn_free(c);
+  gtls_conn_free(s);
+  mtls_free(&m);
+}
+
+/*
+ * TLS 1.3 through the message interface, so the probe sees every handshake
+ * message: the client's CertificateVerify verified by the probe over 64
+ * spaces, RFC 8446's client context string, a zero byte and the SHA-256 of
+ * ClientHello through the client's Certificate (section 4.4.3), and refused
+ * under the server's context string.
+ */
+static void cv13_independent(const char * dir) {
+  static unsigned char logs[2][GTLS_EPOCH_COUNT][MTLS_LOG];
+  size_t lens[2][GTLS_EPOCH_COUNT];
+  Mtls m;
+  GTLS_Conn * c = NULL;
+  GTLS_Conn * s = NULL;
+  size_t round;
+  int overflow = 0;
+
+  memset(lens, 0, sizeof lens);
+  if (!mtls_init(&m, dir, 0, GTLS_CLIENT_AUTH_REQUIRE, 1, 0, 0)) {
+    return;
+  }
+  check(gtls_conn_new(m.cctx, m.host, strlen(m.host), &c) == GTLS_OK && gtls_conn_new_server(m.sctx, &s) == GTLS_OK &&
+      gtls_conn_start(c) == GTLS_OK && gtls_conn_start(s) == GTLS_OK, "message-interface connections start");
+  for (round = 0; round < 50; round++) {
+    size_t moved = 0;
+    int d, e;
+
+    for (d = 0; d < 2; d++) {
+      GTLS_Conn * from = d == 0 ? c : s;
+      GTLS_Conn * to = d == 0 ? s : c;
+
+      for (e = 0; e < GTLS_EPOCH_COUNT; e++) {
+        const unsigned char * p = NULL;
+        size_t n = 0;
+
+        if (gtls_conn_pending_output(from, (GTLS_Epoch)e, &p, &n) != GTLS_OK || n == 0) {
+          continue;
+        }
+        if (lens[d][e] + n <= MTLS_LOG) {
+          memcpy(logs[d][e] + lens[d][e], p, n);
+          lens[d][e] += n;
+        } else {
+          overflow = 1;
+        }
+        (void)gtls_conn_feed(to, (GTLS_Epoch)e, p, n, 1700000000);
+        (void)gtls_conn_consume_output(from, (GTLS_Epoch)e, n);
+        moved += n;
+      }
+    }
+    if (moved == 0) {
+      break;
+    }
+  }
+  check(!overflow && gtls_conn_is_connected(c) && gtls_conn_is_connected(s), "an authenticated handshake over messages");
+  cauth_is(s, "server", GTLS_CLIENT_AUTH_AUTHENTICATED, "the server reports the client");
+  {
+    static const char label[] = "TLS 1.3, client CertificateVerify";
+    static const char other[] = "TLS 1.3, server CertificateVerify";
+    const unsigned char * chs = logs[0][GTLS_EPOCH_HANDSHAKE];
+    size_t chn = lens[0][GTLS_EPOCH_HANDSHAKE];
+    size_t o0, o1, o2, l0, l1, l2;
+    unsigned t0, t1, t2;
+    unsigned char content[64 + sizeof label + 32];
+    GSEC_Sha256 h;
+    GCERT_X509 leaf;
+    int ok;
+
+    o0 = nth_msg(chs, chn, 0, &t0, &l0);
+    o1 = nth_msg(chs, chn, 1, &t1, &l1);
+    o2 = nth_msg(chs, chn, 2, &t2, &l2);
+    (void)o2;
+    ok = t0 == 11 && t1 == 15 && t2 == 20 && o0 == 0;
+    check(ok, "the client's flight is Certificate, CertificateVerify, Finished");
+    if (ok) {
+      const unsigned char * cv = chs + o1 + 4;
+      unsigned scheme = ((unsigned)cv[0] << 8) | cv[1];
+      size_t sl = ((size_t)cv[2] << 8) | cv[3];
+
+      printf("info TLS 1.3 client CertificateVerify scheme %04x\n", scheme);
+      memset(content, 0x20, 64);
+      memcpy(content + 64, label, sizeof label);
+      ok = gsec_sha256_init(&h) == GSEC_OK &&
+          gsec_sha256_update(&h, logs[0][GTLS_EPOCH_INITIAL], lens[0][GTLS_EPOCH_INITIAL]) == GSEC_OK &&
+          gsec_sha256_update(&h, logs[1][GTLS_EPOCH_INITIAL], lens[1][GTLS_EPOCH_INITIAL]) == GSEC_OK &&
+          gsec_sha256_update(&h, logs[1][GTLS_EPOCH_HANDSHAKE], lens[1][GTLS_EPOCH_HANDSHAKE]) == GSEC_OK &&
+          gsec_sha256_update(&h, chs, l0) == GSEC_OK && gsec_sha256_final(&h, content + 64 + sizeof label) == GSEC_OK &&
+          4 + sl == l1 - 4 && gcert_x509_parse(m.cleaf, m.cleaf_len, &leaf) == GCERT_OK;
+      check(ok && gcert_x509_verify_signature(&leaf, (GCERT_SigScheme)scheme, content, sizeof content, cv + 4, sl) ==
+          GCERT_OK, "TLS 1.3: the client's CertificateVerify verifies under the client context string");
+      memcpy(content + 64, other, sizeof other);
+      check(ok && gcert_x509_verify_signature(&leaf, (GCERT_SigScheme)scheme, content, sizeof content, cv + 4, sl) !=
+          GCERT_OK, "TLS 1.3: and not under the server's");
+    }
+  }
+  gtls_conn_free(c);
+  gtls_conn_free(s);
+  mtls_free(&m);
+}
+
+static void client_auth(const char * dir) {
+  int v12;
+
+  for (v12 = 0; v12 < 2; v12++) {
+    const char * v = v12 ? "TLS 1.2" : "TLS 1.3";
+
+    printf("-- %s client authentication: required and given, feed size 5\n", v);
+    client_auth_run(dir, v12, GTLS_CLIENT_AUTH_REQUIRE, 1, 5);
+    printf("-- %s client authentication: required and given, whole and one byte at a time\n", v);
+    client_auth_run(dir, v12, GTLS_CLIENT_AUTH_REQUIRE, 1, 0);
+    client_auth_run(dir, v12, GTLS_CLIENT_AUTH_REQUIRE, 1, 1);
+    printf("-- %s client authentication: requested and declined, feed size 5\n", v);
+    client_auth_run(dir, v12, GTLS_CLIENT_AUTH_REQUEST, 0, 5);
+    printf("-- %s client authentication: required and refused for an empty Certificate, feed size 5\n", v);
+    client_auth_run(dir, v12, GTLS_CLIENT_AUTH_REQUIRE, 0, 5);
+    printf("-- %s client authentication: a ticket carrying the identity, resumed, feed size 5\n", v);
+    client_auth_resume(dir, v12, 5);
+  }
+  printf("-- TLS 1.3 client authentication: the client's CertificateVerify, checked by the probe\n");
+  cv13_independent(dir);
+  printf("-- TLS 1.3 post-handshake authentication after a KeyUpdate, feed size 5 and one byte at a time\n");
+  client_auth_pha(dir, 1, 5);
+  client_auth_pha(dir, 1, 1);
+  printf("-- TLS 1.3 post-handshake authentication declined, feed size 5\n");
+  client_auth_pha(dir, 0, 5);
+}
+
 int main(int argc, char ** argv) {
   const char * dir = argc > 1 ? argv[1] : ".";
   size_t chunks[] = {0, 1, 7};
@@ -1608,6 +2257,7 @@ int main(int argc, char ** argv) {
     loopback12(dir, s12[0].suite, s12[0].cred, s12[0].host, s12[0].group, 0);
     loopback12(dir, s12[4].suite, s12[4].cred, s12[4].host, s12[4].group, 1);
   }
+  client_auth(dir);
   printf("%d checks failed\n", failures);
   return failures == 0 ? 0 : 1;
 }

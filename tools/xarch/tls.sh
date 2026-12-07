@@ -3,8 +3,8 @@
 # Builds libghoti.io-tls for every target in the matrix, and checks that every
 # target answers the RFC 8448 known answers exactly as the host does
 # (the client's handshake, the record layer, the server's flight, and a real
-# client against a real server), and the recorded OpenSSL TLS 1.2 handshakes
-# and a real TLS 1.2 client and server too.
+# client against a real server), the recorded OpenSSL TLS 1.2 handshakes and a
+# real TLS 1.2 client and server, and client authentication in both versions.
 #
 # Run it in the ghoti-xarch image, from the directory holding suite/ and libs/, with the five
 # libraries staged as committed at /deps (suite/tools/xarch/tls-host.sh does both):
@@ -43,7 +43,23 @@
 #      its explicit part, and whose two Finished messages are computed; and a
 #      real TLS 1.2 client and server for each of the six suites (both roles,
 #      data both ways, a ticket, a resumption from it, close_notify) with the
-#      stream split small.
+#      stream split small; then client authentication, in TLS 1.3 and TLS 1.2,
+#      through the public API with the P-256 client certificate of tests/data/pki:
+#      a server that requires a certificate and a client that has one (what
+#      gtls_conn_client_auth reports at each end, the SHA-256 of the leaf the
+#      server holds, data both ways; with the stream split at 5, whole and one
+#      byte at a time), a client without one declined under REQUEST and refused
+#      under REQUIRE (GTLS_ERR_CERT_REQUIRED, with certificate_required under
+#      1.3 and handshake_failure under 1.2), and a ticket that carries the
+#      identity resumed; the client's CertificateVerify checked by the probe
+#      itself, over the transcript it rebuilds from what went over the wire
+#      (TLS 1.3 through the message interface, under RFC 8446's client context
+#      string and refused under the server's; TLS 1.2 from the plaintext
+#      handshake records, and refused over one byte less), so that a defect
+#      both ends share cannot pass; and TLS 1.3 post-handshake authentication
+#      (gtls_conn_request_client_auth) after a KeyUpdate, answered with the
+#      identity or declined. Only verdicts and digests of fixed certificates
+#      are printed: an ECDSA signature need not be the same twice.
 #   3. Runs it under qemu-user (the host's directly) and requires every
 #      target's output to be IDENTICAL to the host's, byte for byte, apart from
 #      the size_t line, and every check on it to hold. That is the key schedule,
@@ -53,8 +69,12 @@
 #      secret derived under the other side's label), of the transcript restart,
 #      of the record nonce (the sequence number left out of it), of the binder
 #      and early labels, of the TLS 1.2 key expansion label and Finished label,
-#      and of the TLS 1.2 additional data (the sequence number left out of it),
-#      and requires the probe to FAIL on that target. A comparison that has never
+#      of the TLS 1.2 additional data (the sequence number left out of it), of
+#      the client's TLS 1.3 CertificateVerify context string (at both ends, so
+#      only the probe's own check of the signature can see it), of the client's
+#      TLS 1.2 CertificateVerify (signed over one byte less than the handshake)
+#      and of the client's post-handshake transcript (the request hashed less
+#      its last byte), and requires the probe to FAIL on that target. A comparison that has never
 #      been seen to fail may be comparing nothing.
 #
 # What it cannot show, and does not claim: the unit tests are gtest binaries
@@ -200,7 +220,7 @@ build_deps x86_64-linux-gnu gcc && build x86_64-linux-gnu gcc || { echo "FAIL: c
 run x86_64-linux-gnu x86_64-linux-gnu "" || { fail "the host's own run failed"; tail -n 5 "$B/x86_64-linux-gnu/probe.out"; tail -n 5 "$B/x86_64-linux-gnu/probe.err"; exit 1; }
 checks=$(grep -c '^ok' "$B/x86_64-linux-gnu/probe.out")
 echo "   $checks checks hold on the host; $(tail -1 "$B/x86_64-linux-gnu/probe.out")"
-[ "$checks" -ge 850 ] || { fail "only $checks checks ran on the host: the probe measured less than it says"; exit 1; }
+[ "$checks" -ge 1050 ] || { fail "only $checks checks ran on the host: the probe measured less than it says"; exit 1; }
 grep -q '^FAIL' "$B/x86_64-linux-gnu/probe.out" && { fail "a check failed on the host"; exit 1; }
 
 one() {
@@ -277,5 +297,17 @@ echo "== the control: TLS 1.2 additional data without the sequence number, on aa
 plant planted-aad12 "no sequence in the 1.2 additional data" src/record/record.c 'aad[i] = (unsigned char)(seq >> (56u - 8u * i));' 'aad[i] = (unsigned char)(seq & 0u);'
 
 echo
-[ $status -eq 0 ] && echo "PASS: every target answers the RFC 8448 traces and the recorded TLS 1.2 handshakes as the host does, and the planted defects are caught" || echo "FAIL"
+echo "== the control: the client's TLS 1.3 CertificateVerify under another context string, at both ends, on aarch64"
+plant planted-cvlabel "wrong client CertificateVerify context" src/client/verify.c '"TLS 1.3, client CertificateVerify"' '"TLS 1.3, client CertificateVerifz"'
+
+echo
+echo "== the control: the client's TLS 1.2 CertificateVerify signed over one byte less, on aarch64"
+plant planted-cv12 "TLS 1.2 CertificateVerify over the wrong bytes" src/client/clientauth.c 'c->raw.buf.len, sig, GCERT_SIG_MAX, &sig_len);' 'c->raw.buf.len - 1u, sig, GCERT_SIG_MAX, &sig_len);'
+
+echo
+echo "== the control: the client's post-handshake answer over a transcript without the whole request, on aarch64"
+plant planted-pha "post-handshake transcript short of the request" src/client/clientauth.c 'result = gtls_transcript_update(&c->sec.pha_transcript, msg, msg_len);' 'result = gtls_transcript_update(&c->sec.pha_transcript, msg, msg_len - 1u);'
+
+echo
+[ $status -eq 0 ] && echo "PASS: every target answers the RFC 8448 traces, the recorded TLS 1.2 handshakes and client authentication as the host does, and the planted defects are caught" || echo "FAIL"
 exit $status

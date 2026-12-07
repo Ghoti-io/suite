@@ -396,10 +396,19 @@ early data; and for TLS 1.2 the three OpenSSL handshakes recorded in
 `tests/data/trace12` (each protected record opened and sealed again into the
 recorded bytes, byte for byte, and both `Finished` messages computed) and a real
 TLS 1.2 client and server for each of the six suites, through a ticket and a
-resumption from it, with the stream split small. It then requires **every
+resumption from it, with the stream split small; and client authentication in
+both versions through the public API (a certificate required and given,
+declined under `REQUEST`, refused for its absence under `REQUIRE`, a ticket
+carrying the identity resumed, and TLS 1.3 post-handshake authentication after
+a KeyUpdate), with the client's `CertificateVerify` verified a second time by
+the probe itself over the transcript it rebuilds from the wire, so that a
+defect both ends share cannot pass. It then requires **every
 target's output to equal the host's byte for byte** and every check on it to
 hold; planted defects on aarch64 (three of them in the TLS 1.2 key expansion,
-`Finished` and additional data) must each make the comparison fail. It runs on
+`Finished` and additional data, three in client authentication: the client's
+TLS 1.3 `CertificateVerify` context string at both ends, its TLS 1.2
+`CertificateVerify` signed over the wrong bytes, and its post-handshake
+transcript) must each make the comparison fail. It runs on
 `sid-gcc16` (GCC 16.2.0 for every target) unless `XARCH_IMAGE` names another
 image, and prints the compilers it used; on `deb13` the cross compilers are
 GCC 14, so a result from there is a GCC 14 result. It is not `make test`: the probe is a program, not the unit
