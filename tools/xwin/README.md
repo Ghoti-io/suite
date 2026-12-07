@@ -307,7 +307,7 @@ now reads its own lines. This is wine, not Windows.
 ## Certificate and security: `certificate.sh` (certificate, 2026-10-06)
 
 ```bash
-suite/tools/xwin/certificate.sh [scratch-dir]          # certificate's 231 tests
+suite/tools/xwin/certificate.sh [scratch-dir]          # certificate's 279 tests
 WITH_SECURITY=1 suite/tools/xwin/certificate.sh        # and security's 120
 ```
 
@@ -333,8 +333,10 @@ MSYS2. This is wine, not Windows. Since the same day's additions it also
 runs the root-store enumeration (`CertEnumCertificatesInStore`, which links
 `-lcrypt32` after the archive): wine's ROOT store held 152 certificates the library
 read and 3 it counted as unsupported. The count the script requires is in
-`certificate-win.sh` (161: Linux's 162 less the two tests that read a
-Unix bundle, plus the Windows one); change it with a test.
+`certificate-win.sh` (279 on 2026-12-07: Linux's 280 less the two tests
+that read a Unix bundle, plus the Windows one); change it with a test. It
+read 231 from 2026-12-06 to 2026-12-07, a count set without a run, and the
+first run refused it.
 
 
 ## The runtime stack, calls (story 7b of the calls spec, 2026-10-08)
