@@ -22,8 +22,9 @@
 # as GCC has since 13), every test passing but two that skip themselves on
 # every platform; and a planted defect in the key
 # schedule, another in the record nonce, a third in the PSK binder, a fourth in
-# the early secret's label and a fifth in the TLS 1.2 key block's label are
-# each caught by the same run. It
+# the early secret's label, a fifth in the TLS 1.2 key block's label and a
+# sixth in the client's TLS 1.2 CertificateVerify (signed over one byte less
+# than the handshake) are each caught by the same run. It
 # does not mean the same on a Windows machine: wine
 # is not Windows (see README.md).
 # Exit status is 0 only if every step held and every planted defect was caught.

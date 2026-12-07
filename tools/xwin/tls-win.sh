@@ -153,4 +153,20 @@ fi
 grep -E '^\[  FAILED  \] [A-Za-z]' /w/logs/tls-planted-keyblock12.test.log | head -3
 echo "caught: the TLS 1.2 known answers and loopbacks fail over the planted copy"
 echo
+echo "=== the control: the client's TLS 1.2 CertificateVerify signed over one byte less than the handshake"
+d=/w/tls-planted-cv12
+rm -rf $d; mkdir -p $d && (cd /w/tls && tar cf - --exclude=./build .) | (cd $d && tar xf -) || die "cannot copy the tree"
+f=$d/src/client/clientauth.c
+[ "$(grep -c 'c->raw.buf.len, sig, GCERT_SIG_MAX' $f)" = 1 ] || die "the anchor for the planted client-authentication defect is not in clientauth.c exactly once (stale patch)"
+sed -i 's|c->raw.buf.len, sig, GCERT_SIG_MAX|c->raw.buf.len - 1u, sig, GCERT_SIG_MAX|' $f
+cmp -s $f /w/tls/src/client/clientauth.c && die "the planted copy equals the original"
+( cd $d && make -j4 PREFIX=$P all > /w/logs/tls-planted-cv12.build.log 2>&1 ) \
+  || { tail -20 /w/logs/tls-planted-cv12.build.log >&2; die "the planted client-authentication copy did not build"; }
+( cd $d && make PREFIX=$P test TEST_GATES= > /w/logs/tls-planted-cv12.test.log 2>&1 )
+if [ $? -eq 0 ]; then
+  die "the planted client-authentication defect was NOT caught: the tests pass over a TLS 1.2 CertificateVerify signed over the wrong bytes"
+fi
+grep -E '^\[  FAILED  \] [A-Za-z]' /w/logs/tls-planted-cv12.test.log | head -3
+echo "caught: the TLS 1.2 client-authentication tests fail over the planted copy"
+echo
 echo "PASS"

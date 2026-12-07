@@ -384,8 +384,8 @@ tests under wine through `m1-win.sh`; `tls-win.sh` is the part that runs inside
 holds to the host's, as is the number that skip themselves on every platform),
 `testThreads`' `std::thread` among them under the toolchain's win32 thread model,
 and each of a handful of planted defects (the key schedule, the record nonce, the
-PSK binder, the early secret's label, the TLS 1.2 key block's label) to be caught
-by the same run. Wine's `bcrypt.dll` and sockets are wine's own: none of it says what a
+PSK binder, the early secret's label, the TLS 1.2 key block's label, the client's
+TLS 1.2 `CertificateVerify`) to be caught by the same run. Wine's `bcrypt.dll` and sockets are wine's own: none of it says what a
 real Windows machine does.
 
 
