@@ -27,7 +27,7 @@ shape-cpu  https://github.com/Ghoti-io/shape-cpu.git  master cutil,color,math,im
 shape-dxf  https://github.com/Ghoti-io/shape-dxf.git  master cutil,color,math,image,shape-geometry,shape-scene
 font       https://github.com/Ghoti-io/font.git       master cutil,compress,unicode,math,image,shape-geometry,shape-scene,shape-cpu
 layout-inline https://github.com/Ghoti-io/layout-inline.git master cutil,unicode,font
-layout     https://github.com/Ghoti-io/layout.git     master cutil,markup,layout-inline
+layout     https://github.com/Ghoti-io/layout.git     master cutil,markup,layout-inline,font
 layout-paint https://github.com/Ghoti-io/layout-paint.git master cutil,layout,shape-scene
 vector     https://github.com/Ghoti-io/vector.git     master cutil,compress,unicode,markup,shape-scene,shape-geometry,color,math,font,layout-inline,image,?shape-cpu
 model      https://github.com/Ghoti-io/model.git      master cutil
