@@ -101,11 +101,12 @@ heading() { printf '\n=== %s ===\n' "$*"; }
 # Excluded by the script under qemu (full names; never a pattern):
 SKIPPED_BY_FILTER_AARCH64=(
   "runtime-jit|testAsm|Asm.TheSystemDisassemblerReadsTheSameInstructions|runs the host's x86-64 objdump through popen(), and qemu-user cannot exec a native x86-64 program from an AArch64 guest"
-  "runtime-heap|testVerify|VerifyTest.AbortModeNamesTheTypeAndTheSlotAndAborts|a gtest death test in the threadsafe style, which re-executes the test binary with execv(), and qemu-user cannot exec a foreign binary through the host kernel (Exec format error); the x86-64 control build runs it"
 )
-# The same exclusion, seen again by the relocation arm (its binary is run a second time).
+# Exclusions seen by the relocation arm (its binaries are run a second time). runtime-heap's
+# death tests are not excluded in either arm: they re-execute the binary in gtest's threadsafe
+# style, which qemu-user cannot do (Exec format error), so runtime-heap's binaries run with
+# GRHEAP_TEST_DEATH_FAST=1 and every death test takes the fork-only fast style instead.
 SKIPPED_BY_FILTER_AARCH64_RELOC=(
-  "runtime-heap (relocating)|testVerify|VerifyTest.AbortModeNamesTheTypeAndTheSlotAndAborts|the same death test, in the RELOCATE=yes build"
 )
 # Skips the tests themselves report (GTEST_SKIP), per build:
 SKIPPED_BY_TEST_AARCH64=(
@@ -385,6 +386,7 @@ run_binary() { # <arch> <lib> <name> [VAR=value ...]
       GLWASM_WAST_SPEC_COMMIT="$commit")
   fi
   [ "$arch" = x86_64 ] && envs+=(GRJIT_AARCH64_OBJDUMP=/usr/bin/aarch64-linux-gnu-objdump)
+  [ "$arch" = aarch64 ] && [ "$lib" = runtime-heap ] && envs+=(GRHEAP_TEST_DEATH_FAST=1)
   (cd "$SRC/$lib" && run_env "$arch" "${envs[@]}" -- "$bin" "$filter") >"$output_file" 2>&1
   rc=$?
   out=$(cat "$output_file")
