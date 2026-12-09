@@ -46,10 +46,7 @@ mkdir -p "$P" "$SRC" "$S/shim"
 LIB="${2:-runtime-core}"
 case "$LIB" in
   runtime-core) STACK="cutil runtime-core" ;;
-  runtime-heap) STACK="cutil runtime-core runtime-heap"
-    # runtime-heap is 64-bit only (its design says so, and its header stops a build where a pointer
-    # is not eight bytes), so a 32-bit target is refused here rather than failed in the build.
-    [ "$ARCH" = i686 ] && { echo "core.sh: SKIPPED (not passed): runtime-heap is 64-bit only by design, so there is nothing to run for i686"; exit 0; } ;;
+  runtime-heap) STACK="cutil runtime-core runtime-heap" ;;
   *) echo "usage: core.sh aarch64|i686|s390x [runtime-core|runtime-heap]" >&2; exit 2 ;;
 esac
 
