@@ -186,6 +186,10 @@ INPUT                  = suite/suite.md \
                          libs/lang-wasm/include \
                          libs/lang-wasm/documentation \
                          libs/lang-wasm/CONTRIBUTING.md \
+                         libs/bridge-tang-wasm/include \
+                         libs/bridge-tang-wasm/src \
+                         libs/bridge-tang-wasm/examples \
+                         libs/bridge-tang-wasm/CONTRIBUTING.md \
                          libs/vendor-sqlite/src/sqlite3.h \
                          libs/vendor-sqlite/documentation \
                          libs/vendor-sqlite/CONTRIBUTING.md \
