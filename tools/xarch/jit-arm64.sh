@@ -8,7 +8,8 @@
 # that show those tests fail on a defect.
 #
 # Run it in the pinned GCC 16 image Containerfile.arm64-jit-gcc16 builds,
-# from the workspace root:
+# from the directory that holds suite/ and libs/ side by side (the layout
+# clone.sh makes):
 #
 #   podman build -t ghoti-xarch-arm64-jit:sid-gxx16-gtest-wast \
 #     -f suite/tools/xarch/Containerfile.arm64-jit-gcc16 suite/tools/xarch
