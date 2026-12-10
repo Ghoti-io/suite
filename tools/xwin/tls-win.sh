@@ -48,7 +48,10 @@ echo "the DLL exports $exports gtls functions"
 
 # $3 is the number of tests that skip themselves, on every platform: the two
 # parameters of ResumeAuth.NoCertificateRequestIsSentOnAResumedHandshake that
-# drive the stream interface, whose messages the test cannot read. A skip is
+# drive the stream interface, whose messages the test cannot read; and twelve
+# of RevResume's, four tests each run under three parameters of the role that
+# does not apply to them (a client's own sessions, a server's ticket lifetime,
+# a client checking the server's staple, the bound a server's ticket must fit). A skip is
 # counted and must be exactly that many, so that a test that starts skipping
 # under wine is a failure rather than a smaller pass.
 run_tests() {          # $1 = library, $2 = the count it must be, $3 = the skips it must have
@@ -69,7 +72,7 @@ run_tests() {          # $1 = library, $2 = the count it must be, $3 = the skips
 
 echo
 echo "=== tls's unit tests, under wine (make test, the gates cleared: they are Linux's)"
-run_tests tls 1299 2
+run_tests tls 1667 14
 
 echo
 echo "=== the control: a client handshake traffic secret derived under the server's label"

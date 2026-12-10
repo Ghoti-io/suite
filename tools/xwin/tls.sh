@@ -19,7 +19,7 @@
 # server pass too; and so do client authentication's tests in both versions,
 # post-handshake authentication and the thread-contract test (std::thread,
 # which the image's mingw-w64 GCC 14 provides under its win32 thread model,
-# as GCC has since 13), every test passing but two that skip themselves on
+# as GCC has since 13), every test passing but fourteen that skip themselves on
 # every platform; and a planted defect in the key
 # schedule, another in the record nonce, a third in the PSK binder, a fourth in
 # the early secret's label, a fifth in the TLS 1.2 key block's label and a
