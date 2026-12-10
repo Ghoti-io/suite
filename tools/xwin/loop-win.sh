@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs INSIDE ghoti-cross-mingw64:deb13 (through m1-win.sh, which sources
 # m1-env.sh first), with the scratch tree at /w.  Builds gtest and cutil for
-# win64, then runs test-socket.exe and test-loop.exe, which the container's
+# win64, then runs test-socket.exe, test-loop.exe, test-clock.exe and
+# test-resolver.exe, which the container's
 # binfmt entry hands to wine, and the planted-defect controls.  See loop.sh.
 set -u
 P=$WPREFIX
@@ -23,12 +24,13 @@ make -j4 PREFIX=$P all > /w/logs/cutil.build.log 2>&1 \
   || { echo "loop-win: cutil did not build (see /w/logs/cutil.build.log)" >&2; grep -E "error|Error" -A5 /w/logs/cutil.build.log | head -40 >&2; exit 2; }
 make install PREFIX=$P > /w/logs/cutil.install.log 2>&1 \
   || { echo "loop-win: cutil did not install" >&2; exit 2; }
-make PREFIX=$P $APPS/test-socket.exe $APPS/test-loop.exe > /w/logs/cutil.tests.build.log 2>&1 \
+make PREFIX=$P $APPS/test-socket.exe $APPS/test-loop.exe $APPS/test-clock.exe \
+    $APPS/test-resolver.exe > /w/logs/cutil.tests.build.log 2>&1 \
   || { echo "loop-win: the tests did not build" >&2; grep -E "error|Error" -A5 /w/logs/cutil.tests.build.log | head -40 >&2; exit 2; }
 file $APPS/test-loop.exe | cut -c1-100
 
 rc=0
-for t in test-socket test-loop; do
+for t in test-socket test-loop test-clock test-resolver; do
   echo "=== $t.exe, every test"
   ( cd $APPS && timeout 300 ./$t.exe 2>&1 | grep -vi fontconfig | grep -v '^\[ RUN\|^\[       OK' ; exit ${PIPESTATUS[0]} )
   c=$?
