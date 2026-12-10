@@ -163,6 +163,31 @@ INPUT                  = suite/suite.md \
                          libs/http/src \
                          libs/http/documentation \
                          libs/http/CONTRIBUTING.md \
+                         libs/net/include \
+                         libs/net/src \
+                         libs/net/documentation \
+                         libs/net/examples \
+                         libs/net/CONTRIBUTING.md \
+                         libs/dns/include \
+                         libs/dns/src \
+                         libs/dns/documentation \
+                         libs/dns/examples \
+                         libs/dns/CONTRIBUTING.md \
+                         libs/dns-client/include \
+                         libs/dns-client/src \
+                         libs/dns-client/documentation \
+                         libs/dns-client/examples \
+                         libs/dns-client/CONTRIBUTING.md \
+                         libs/http-client/include \
+                         libs/http-client/src \
+                         libs/http-client/documentation \
+                         libs/http-client/examples \
+                         libs/http-client/CONTRIBUTING.md \
+                         libs/http-server/include \
+                         libs/http-server/src \
+                         libs/http-server/documentation \
+                         libs/http-server/examples \
+                         libs/http-server/CONTRIBUTING.md \
                          libs/runtime-core/include \
                          libs/runtime-core/documentation \
                          libs/runtime-core/CONTRIBUTING.md \
