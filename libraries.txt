@@ -40,7 +40,7 @@ net        https://github.com/Ghoti-io/net.git        master cutil
 dns        https://github.com/Ghoti-io/dns.git        master cutil
 dns-client https://github.com/Ghoti-io/dns-client.git master cutil
 http-client https://github.com/Ghoti-io/http-client.git master cutil
-http-server https://github.com/Ghoti-io/http-server.git master cutil,http
+http-server https://github.com/Ghoti-io/http-server.git master cutil,http,net
 runtime-heap https://github.com/Ghoti-io/runtime-heap.git master cutil,runtime-core
 runtime-debug https://github.com/Ghoti-io/runtime-debug.git master cutil,text,runtime-core
 runtime-jit https://github.com/Ghoti-io/runtime-jit.git master cutil,runtime-core
