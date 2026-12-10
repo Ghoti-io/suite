@@ -851,3 +851,31 @@ The images are those of `text.sh` and `markup.sh` (`Containerfile.text`, `Contai
 `VECTOR_XARCH_TESTS` selects test programs by name (default all) and
 `VECTOR_XARCH_TIMEOUT` bounds each. aarch64 and i686 are qemu-user, not
 hardware; s390x is the big-endian target.
+
+## security's SHA-3 and ML-KEM-768: `mlkem.sh`
+
+`mlkem-host.sh [scratch-dir]` stages cutil and security as committed and runs
+`mlkem.sh` in `ghoti-xarch:sid-gcc16`. For every target it compiles all of
+cutil and security with their own flags and `-Werror`, links
+`mlkem-probe.c` against both as archives, with nothing replaced (the wipe,
+the comparison and the kernel generator are the library's own), and runs it under qemu-user over security's committed vector
+files: NIST's ACVP SHA3-256, SHA3-512 (with their Monte Carlo chains),
+SHAKE128 and SHAKE256, the multi-block SHAKE outputs of `shake_squeeze.vec`
+(each in one call and a byte at a time), and both ML-KEM-768 files through
+the deterministic functions and the public calls. Each target must pass every
+case and print exactly the host's lines; the host must run the pinned counts
+(1,173 cases). A copy of security with Keccak's second round constant changed
+by one bit, built for s390x, must fail.
+
+```bash
+suite/tools/xarch/mlkem-host.sh /path/to/scratch
+```
+
+cutil's `atomic.c` refuses 32-bit powerpc with its own `#error` (it needs
+lock-free 8-byte atomics); the script names it and leaves it out. Both
+libraries are linked as archives, so only what the probe reaches is pulled
+in, and the link would fail if that needed `atomic.c`. security's AES
+dispatch does, so security as a whole does not link on 32-bit powerpc; its
+SHA-3 and ML-KEM-768 objects do.
+This is the probe, not security's `make test` (gtest is not in the image), and
+qemu-user is not hardware.

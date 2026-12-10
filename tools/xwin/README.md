@@ -461,3 +461,14 @@ and its damage through a general map). The scene sources use cutil's mutex (`GCU
 its atomic counts, so this build uses cutil's real headers, its generated
 `libver_gen.h`, `allocator.c` and `atomic.c` (compiled with `GHOTIIO_CUTIL_STATIC`),
 not the allocator stand-in.
+
+## security's SHA-3 and ML-KEM-768 for win64: `mlkem.sh`
+
+`suite/tools/xwin/mlkem.sh [scratch-dir]` stages cutil and security as
+committed and compiles `src/sha3/sha3.c` and `src/mlkem/mlkem768.c` with
+mingw-w64 and `-Werror` in `ghoti-cross-mingw64:deb13`, then a copy of
+`mlkem768.c` with an unused local planted, which must fail with that
+warning. cutil's `float.h` is generated from the cross compiler's own type
+sizes, by the rule `float_identifier.c` applies on a target. It is a
+compile: `run-security.sh` is what runs security under wine. The image's
+MinGW-w64 GCC is Debian 13's 14, not the suite's GCC 16.
