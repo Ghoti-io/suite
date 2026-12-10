@@ -45,27 +45,34 @@ exports=$(x86_64-w64-mingw32-objdump -p $APPS/libghoti.io-certificate-0.dll | gr
 echo "the DLL exports $exports gcert functions"
 [ "$exports" -ge 20 ] || die "the DLL exports only $exports gcert functions"
 
-run_tests() {          # $1 = library, $2 = the count it must be
+# $3 is the number of tests that skip themselves, on every platform: in
+# certificate, CrlOracle.WriteThePopulations, which writes the CRL oracle's
+# inputs only when GCERT_CRL_ORACLE_DIR names a directory (the oracle sets it;
+# make test does not). A skip is counted and must be exactly that many, so that
+# a test that starts skipping under wine is a failure rather than a smaller pass.
+run_tests() {          # $1 = library, $2 = the count it must be, $3 = the skips it must have
   cd /w/$1 || exit 2
   make PREFIX=$P test TEST_GATES= > /w/logs/$1.test.log 2>&1
   local rc=$?
-  grep -E '^\[  (PASSED|FAILED)  \]|tests? ran' /w/logs/$1.test.log | grep -vi fontconfig
-  local ran total
+  grep -E '^\[  (PASSED|FAILED|SKIPPED)  ?\]|tests? ran' /w/logs/$1.test.log | grep -vi fontconfig
+  local ran total skipped
   ran=$(grep -h '^\[==========\] [0-9]* tests\? from' /w/logs/$1.test.log | awk '{s += $2} END {print s + 0}')
   total=$(grep -h '^\[  PASSED  \]' /w/logs/$1.test.log | awk '{s += $4} END {print s + 0}')
-  echo "$1: tests ran: $ran, passed: $total, make test rc=$rc"
-  [ $rc -eq 0 ] && [ "$total" -gt 0 ] && [ "$total" -eq "$ran" ] \
+  skipped=$(grep -h '^\[  SKIPPED \] [0-9]* tests\?' /w/logs/$1.test.log | awk '{s += $4} END {print s + 0}')
+  echo "$1: tests ran: $ran, passed: $total, skipped: $skipped, make test rc=$rc"
+  [ $rc -eq 0 ] && [ "$total" -gt 0 ] && [ $((total + skipped)) -eq "$ran" ] \
     || { tail -30 /w/logs/$1.test.log; die "$1's unit tests did not all pass under wine"; }
+  [ "$skipped" -eq "$3" ] || die "$1 skipped $skipped tests, expected $3"
   [ "$ran" -eq "$2" ] || die "$1 ran $ran tests, expected $2: a binary was skipped or added"
 }
 
 echo
 echo "=== certificate's unit tests, under wine (make test, the gates cleared: they are Linux's)"
-run_tests certificate 279
+run_tests certificate 460 1
 if [ "${WITH_SECURITY:-0}" = 1 ]; then
   echo
   echo "=== security's unit tests, under wine"
-  run_tests security 120
+  run_tests security 120 0
 fi
 
 echo
