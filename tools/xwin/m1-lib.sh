@@ -115,8 +115,9 @@ for t in $APPS/test*.exe; do
   [ -e "$t" ] || continue
   progs=$((progs + 1))
   # `make test` runs a test program from the library's root, and the Defiant libraries' tests that read the
-  # library's own headers and sources look for them there; the others have always run from the apps directory.
-  rundir=$APPS; case $l in defiant-*) rundir=/w/$l ;; esac
+  # library's own headers and sources look for them there, as do the layout libraries' tests for their data; the
+  # others have always run from the apps directory.
+  rundir=$APPS; case $l in defiant-*|layout|layout-inline) rundir=/w/$l ;; esac
   if [ "$l/$(basename "$t")" = lang-wasm/testSpec_suite.exe ]; then
     (cd "$APPS" && env "${wast_env[@]}" timeout 1200 "./$(basename "$t")" \
       > "/w/logs/$l.$(basename "$t" .exe).out" 2>&1)

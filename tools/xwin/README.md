@@ -472,3 +472,13 @@ warning. cutil's `float.h` is generated from the cross compiler's own type
 sizes, by the rule `float_identifier.c` applies on a target. It is a
 compile: `run-security.sh` is what runs security under wine. The image's
 MinGW-w64 GCC is Debian 13's 14, not the suite's GCC 16.
+
+## The layout libraries for win64: `layout-run.sh`
+
+`layout-run.sh` builds the libraries under layout-inline with `m1-lib.sh deps`,
+then runs `m1-lib.sh lib` for layout-inline and for layout, so each library's
+own `make test` runs, layout's corpus included: the win64 build answers it and
+the answers are scored against the browsers' recordings. The checkout must hold
+what the two libraries' `tools/*/fetch.sh` put in `third_party/`.
+`LAYOUT_INLINE_XWIN_CFLAGS` adds C flags to layout-inline's build alone, to
+gate layout while layout-inline has an error of its own on this target.

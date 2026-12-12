@@ -852,6 +852,30 @@ The images are those of `text.sh` and `markup.sh` (`Containerfile.text`, `Contai
 `VECTOR_XARCH_TIMEOUT` bounds each. aarch64 and i686 are qemu-user, not
 hardware; s390x is the big-endian target.
 
+## The layout libraries' cross-target gate: `layout.sh`
+
+`layout.sh` builds layout-inline, layout and the libraries under them for a
+foreign target and runs, under qemu-user, every unit test program of the two,
+then layout's corpus answers program, whose output is scored against the values
+recorded from the browsers (`tools/corpus/corpus.py check --answers`): no value
+may be wrong, unanswered or undetermined, and the refused cases must be exactly
+`LAYOUT_XARCH_REFUSED`. The scoring is then shown to fail on an answer with one
+number changed. On i686 both libraries' no-x87 gate runs too.
+
+```bash
+podman run --rm -v "$PWD:/work:ro,z" -v /tmp/xlayout:/scratch:z \
+  localhost/ghoti-xarch-text:deb13-gxx14-gtest-main-locales \
+  bash /work/suite/tools/xarch/layout.sh aarch64      # or i686
+podman run --rm -v "$PWD:/work:ro,z" -v /tmp/xlayout:/scratch:z \
+  localhost/ghoti-xarch-text-be:deb13-gxx14-gtest-locales \
+  bash /work/suite/tools/xarch/layout.sh s390x
+```
+
+The checkout must hold what the two libraries' `tools/*/fetch.sh` put in
+`third_party/`. `LAYOUT_XARCH_TESTS` selects test programs by name (default
+all) and `LAYOUT_XARCH_TIMEOUT` bounds each. aarch64 and i686 are qemu-user,
+not hardware; s390x is the big-endian target.
+
 ## security's SHA-3 and ML-KEM-768: `mlkem.sh`
 
 `mlkem-host.sh [scratch-dir]` stages cutil and security as committed and runs
