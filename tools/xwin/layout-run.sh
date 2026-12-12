@@ -11,9 +11,7 @@
 # examples, every test program again on its own, and the skips by name.  layout's `make test` includes its corpus,
 # which the win64 build answers and which is scored against the recordings committed from the browsers.  The checkout
 # must hold what the two libraries' fetch scripts put in third_party/.  This imitates MSYS2, it is not Windows
-# (README.md).  Exit 0 only if both libraries are OK.  LAYOUT_INLINE_XWIN_CFLAGS adds C flags to layout-inline's
-# build alone, for gating layout while layout-inline has an error of its own on this target; the run then says so
-# and is not green, because layout-inline's summary counts the warnings.
+# (README.md).  Exit 0 only if both libraries are OK.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
@@ -37,12 +35,7 @@ grep -vi fontconfig "$W/logs/deps.log"
 status=0
 for l in layout-inline layout; do
   echo "== $l"
-  env=""
-  if [ $l = layout-inline ] && [ -n "${LAYOUT_INLINE_XWIN_CFLAGS:-}" ]; then
-    env="EXTRA_CFLAGS='$LAYOUT_INLINE_XWIN_CFLAGS'"
-    echo "layout-run: layout-inline is built with $LAYOUT_INLINE_XWIN_CFLAGS"
-  fi
-  in_container "$env bash /tools/xwin/m1-lib.sh lib $l" > "$W/logs/$l.summary" 2>&1; rc=$?
+  in_container "bash /tools/xwin/m1-lib.sh lib $l" > "$W/logs/$l.summary" 2>&1; rc=$?
   grep -vi fontconfig "$W/logs/$l.summary"
   [ $rc -eq 0 ] || status=1
   # layout cannot be built without layout-inline's installed library.

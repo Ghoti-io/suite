@@ -480,5 +480,3 @@ then runs `m1-lib.sh lib` for layout-inline and for layout, so each library's
 own `make test` runs, layout's corpus included: the win64 build answers it and
 the answers are scored against the browsers' recordings. The checkout must hold
 what the two libraries' `tools/*/fetch.sh` put in `third_party/`.
-`LAYOUT_INLINE_XWIN_CFLAGS` adds C flags to layout-inline's build alone, to
-gate layout while layout-inline has an error of its own on this target.
