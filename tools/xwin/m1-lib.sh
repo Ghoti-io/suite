@@ -170,6 +170,8 @@ for e in $APPS/examples/*.exe $APPS/bench/*.exe; do
   [ "$l" = archive ] && break
   [ -e "$e" ] || continue
   args=; case $(basename $e .exe) in web_server) args=--self-test ;; bench) args=--smoke ;; esac
+  # Every one of lang-ecmascript's benchmarks has a smoke workload (`make check-bench` runs each on it).
+  case $l:$e in lang-ecmascript:*/bench/*) args=--smoke ;; esac
   # lang-ecmascript's benchmarks and examples read files named relative to the library's root, as `make bench` runs them.
   erun=$APPS; [ "$l" = lang-ecmascript ] && erun=/w/$l
   (cd $erun && timeout 300 $e $args > /w/logs/$l.$(basename $e .exe).out 2>&1); rc=$?

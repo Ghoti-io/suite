@@ -17,7 +17,7 @@
 #     ghoti-xarch-text:deb13-gxx14-gtest-main-locales bash /work/suite/tools/xarch/ecma.sh i686
 #
 # What it does: checks that a binary of the target is a binary of the target (ELF header, by two readers)
-# before it runs one; builds cutil, unicode, regex, runtime-core and lang-ecmascript for the target into a
+# before it runs one; builds lang-ecmascript and what it depends on (read from libraries.txt) for the target into a
 # prefix of its own in the scratch directory (cutil's float.h is made by running its generator under qemu);
 # builds every unit-test program, the test262 driver, the fuzz replay programs and the benchmarks, and runs
 # each test program under a time limit (ECMA_XARCH_TIMEOUT, default 3600 s; GLECMA_TEST_SLOW=1 makes the
@@ -45,8 +45,10 @@ TMO="${ECMA_XARCH_TIMEOUT:-3600}"
 P="$S/prefix"
 SRC="$S/src"
 mkdir -p "$P" "$SRC" "$S/shim"
-STACK="cutil unicode regex runtime-core lang-ecmascript"
 LIB=lang-ecmascript
+# The library and its dependencies, read from the manifest in build order.
+STACK=$("$(dirname "$0")/../stack-of.sh" "$(dirname "$0")/../../libraries.txt" "$LIB" | tr '\n' ' ')
+[ -n "$STACK" ] || { echo "ecma.sh: no stack for $LIB in libraries.txt" >&2; exit 2; }
 
 fail() { printf '\necma.sh: FAIL: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
@@ -125,7 +127,8 @@ for so in "$P"/lib/ghoti.io/*.so.*.*.*; do elf_ok "$so" || fail "$so is not a $A
 say "  $n installed libraries, each a $ARCH object"
 
 heading "Building the test programs"
-names=$(echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -C "$SRC/$LIB" -f Makefile -f - "${CROSS[@]}" PREFIX="$P" print-TEST_NAMES 2>/dev/null)
+makevar() { echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -C "$SRC/$LIB" -f Makefile -f - "${CROSS[@]}" PREFIX="$P" "print-$1" 2>/dev/null; }
+names=$(makevar TEST_NAMES)
 sel=$(tr ' ' '\n' <<<"$names" | grep -E '^test' | sort)
 [ -n "$sel" ] || fail "no test program found"
 say "  $(wc -w <<<"$sel") programs: $(tr '\n' ' ' <<<"$sel")"
@@ -133,7 +136,10 @@ apps_rel=build/linux/release/apps
 targets=()
 for n in $sel; do targets+=("$apps_rel/$n"); done
 targets+=("$apps_rel/t262/t262_driver")
-for f in tokenizer source parser goals alloc; do targets+=("$apps_rel/fuzz/replay_$f"); done
+# Every fuzz harness the library has, by its own list.
+fuzzers=$(makevar FUZZERS)
+[ -n "$fuzzers" ] || fail "no fuzz harness found"
+for f in $fuzzers; do targets+=("$apps_rel/fuzz/replay_$f"); done
 targets+=("$apps_rel/bench/bench" "$apps_rel/bench/bench_corpus")
 mk "$LIB" -k -j"$JOBS" "${targets[@]}" > "$S/build-tests.log" 2>&1 || { grep -a -E " error|Error [0-9]" "$S/build-tests.log" | head -40 >&2; fail "the test programs did not build ($S/build-tests.log)"; }
 dir="$SRC/$LIB/$apps_rel"
@@ -167,7 +173,7 @@ for s in "${skips[@]+"${skips[@]}"}"; do say "  - $s"; done
 heading "Fuzz replay, the benchmark smoke and the gates ($ARCH)"
 mapfile -t inputs < <(cd "$SRC/$LIB" && find tests/fuzz/corpus -type f | sort)
 [ ${#inputs[@]} -gt 0 ] || fail "no fuzz seed to replay"
-for f in tokenizer source parser goals alloc; do
+for f in $fuzzers; do
   bin="$dir/fuzz/replay_$f"
   [ -x "$bin" ] || { fails+=("replay_$f: not built"); continue; }
   elf_ok "$bin" || fail "$bin is not a $ARCH binary"
@@ -212,10 +218,13 @@ gate check-corpus python3 tools/check-corpus.py --driver "$S/driver"
 
 # The native stack one level of nesting costs on this target, found by the library's own measurement tool.
 heading "Stack per level of nesting ($ARCH)"
+# The dependencies as pkg-config names them, dependents first.
+pcs=()
+for lib in $STACK; do [ "$lib" = "$LIB" ] || pcs=("ghoti.io-$lib-0" "${pcs[@]+"${pcs[@]}"}"); done
 $TRIPLE-gcc -std=c17 -O2 -I include -I src -I build/linux/release/generated \
-  $(pkg-config --cflags ghoti.io-cutil-0 ghoti.io-runtime-core-0 ghoti.io-unicode-0 ghoti.io-regex-0) tools/measure-stack.c \
+  $(pkg-config --cflags "${pcs[@]}") tools/measure-stack.c \
   -Wl,--whole-archive "$dir/libghoti.io-lang-ecmascript-0.a" -Wl,--no-whole-archive \
-  $(pkg-config --libs ghoti.io-runtime-core-0 ghoti.io-unicode-0 ghoti.io-regex-0 ghoti.io-cutil-0) -lm -pthread \
+  $(pkg-config --libs "${pcs[@]}") -lm -pthread \
   -o "$S/measure-stack" > "$S/measure-stack.build.log" 2>&1 || { tail -20 "$S/measure-stack.build.log" >&2; fails+=("measure-stack did not build"); }
 if [ -x "$S/measure-stack" ]; then
   elf_ok "$S/measure-stack" || fail "measure-stack is not a $ARCH binary"
