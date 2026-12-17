@@ -17,7 +17,7 @@ chron      https://github.com/Ghoti-io/chron.git      master cutil
 compress   https://github.com/Ghoti-io/compress.git   master cutil,security
 math       https://github.com/Ghoti-io/math.git       master cutil
 regex      https://github.com/Ghoti-io/regex.git      master cutil,unicode,?text
-color      https://github.com/Ghoti-io/color.git      master cutil,security
+color      https://github.com/Ghoti-io/color.git      master cutil,security,math
 text       https://github.com/Ghoti-io/text.git       master cutil,chron,unicode,regex
 markup     https://github.com/Ghoti-io/markup.git     master cutil,security,unicode,math,text,?color
 image      https://github.com/Ghoti-io/image.git      master cutil,compress,math,color
