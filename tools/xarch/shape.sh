@@ -82,7 +82,7 @@
 #   7. The shape-cpu hash gate (CAP-6, CAP-13, AD-17).  libs/shape-cpu/tools/
 #      corpus-hash.c, built with every src/*/*.c of shape-cpu, of shape-scene,
 #      of shape-geometry (the flattener and the device path it fills) and of
-#      math, and cutil's real allocator.c and atomic.c, color's gamut.c and
+#      math, and cutil's real allocator.c and atomic.c, color's sources and
 #      image's raster.c (the sink renders through shape-scene's contract into an
 #      image raster, story 13b), must print the hashes committed in
 #      libs/shape-cpu/tests/corpus/coverage.hash, render.hash, (strokes story S4c) dense.hash, render-fast.hash and the filter scenes'
@@ -192,10 +192,10 @@ SHAPE_DEP_INCLUDES=${SHAPE_DEP_INCLUDES--I$HERE/shape-stubs -I$ROOT/libs/math/in
 # not meet in one translation unit, because the real headers rename the stand-in's names.
 # shape-scene also names `color`'s types (a color description, the gamut names) and calls gcol_gamut_identify (Corey's story 12),
 # so its sources see color's headers, with the generated header written into $B/gen/color, and the probe is linked with
-# color's gamut.c alone: it needs nothing else of color.
+# color's sources: the sink names color's gamuts, and image's description check reads with color.
 # Since story 13a a sink's target names `image`'s raster and the test sink stamps one, so the scene's sources see image's
-# headers (generated header in $B/gen/image) and the probe is linked with image's raster.c and its allocator.c alone.
-SCENE_DEP_INCLUDES="-I$ROOT/libs/cutil/include -I$B/gen/cutil/include -I$ROOT/libs/color/include -I$B/gen/color/generated -I$ROOT/libs/image/include -I$B/gen/image/generated -I$ROOT/libs/math/include -I$B/gen/math/generated -I$ROOT/libs/shape-geometry/include -I$B/gen/shape-geometry/generated"
+# headers (generated header in $B/gen/image) and the probe is linked with image's raster.c and what it calls.
+SCENE_DEP_INCLUDES="-I$ROOT/libs/cutil/include -I$B/gen/cutil/include -I$ROOT/libs/color/include -I$B/gen/color/generated -I$ROOT/libs/security/include -I$B/gen/security/generated -I$ROOT/libs/image/include -I$B/gen/image/generated -I$ROOT/libs/math/include -I$B/gen/math/generated -I$ROOT/libs/shape-geometry/include -I$B/gen/shape-geometry/generated"
 # shape-cpu's sink (story 13b) includes shape-scene's contract and with it everything the scene's sources see.
 CPU_DEP_INCLUDES="$SCENE_DEP_INCLUDES -I$ROOT/libs/shape-scene/include -I$B/gen/shape-scene/generated"
 dep_includes() {
@@ -215,6 +215,9 @@ make -s -C "$ROOT/libs/cutil" BUILD_DIR="$B/gen/cutil" "$B/gen/cutil/include/gho
   || { echo "shape.sh: could not write cutil's libver_gen.h (see $B/gen-cutil.log)" >&2; exit 2; }
 make -s -C "$ROOT/libs/color" SKIP_DEP_CHECK=1 BUILD_DIR="$B/gen/color" "$B/gen/color/generated/ghoti.io/color/libver_gen.h" > "$B/gen-color.log" 2>&1 \
   || { echo "shape.sh: could not write color's libver_gen.h (see $B/gen-color.log)" >&2; exit 2; }
+# color's profile code digests with security's MD5, which wipes its state with secret.c.
+make -s -C "$ROOT/libs/security" SKIP_DEP_CHECK=1 BUILD_DIR="$B/gen/security" "$B/gen/security/generated/ghoti.io/security/libver_gen.h" > "$B/gen-security.log" 2>&1 \
+  || { echo "shape.sh: could not write security's libver_gen.h (see $B/gen-security.log)" >&2; exit 2; }
 make -s -C "$ROOT/libs/image" SKIP_DEP_CHECK=1 BUILD_DIR="$B/gen/image" "$B/gen/image/generated/ghoti.io/image/libver_gen.h" > "$B/gen-image.log" 2>&1 \
   || { echo "shape.sh: could not write image's libver_gen.h (see $B/gen-image.log)" >&2; exit 2; }
 
@@ -1023,7 +1026,7 @@ cx_count=$(awk '$1=="count"{print $2}' "$CPU/tests/corpus/filter-fast.hash")
 ch_want="$ch_hash $ch_count $cr_hash $cr_count $cd_hash $cd_count $cf_hash $cf_count $cl_hash $cl_count $cx_hash $cx_count"
 # The probe is built with shape-scene's sources (the sink contract and the lists), shape-geometry's (the
 # flattener, the device path, the maps, the hash) and, because those call math, math's; with cutil's real
-# allocator.c and atomic.c (the scene's mutex and counts are cutil's), color's gamut.c and image's raster.c,
+# allocator.c and atomic.c (the scene's mutex and counts are cutil's), color's sources and image's raster.c,
 # as the shape-scene probe of section 8 is.
 # Since story 14a the fixture set holds runs from a font, drawn through shape-scene's test glyph provider, which
 # shape-scene installs as <ghoti.io/shape-scene/testing/glyph_test_provider.h>: the same path is laid out here.
@@ -1038,7 +1041,7 @@ cpu_run() {
   # shellcheck disable=SC2086
   "$cc" $CPUFLAGS "$@" "$CPU/tools/corpus-hash.c" $(find "$CPU/src" -name '*.c' | sort) $(find "$ROOT/libs/shape-scene/src" -name '*.c' | sort) \
     $(find "$GEOM/src" -name '*.c' | sort) "$MATH"/src/elementary/*.c "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" \
-    "$ROOT/libs/color/src/gamut/gamut.c" "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" \
+    $(find "$ROOT/libs/color/src" -name '*.c' | sort) "$ROOT/libs/security/src/md5/md5.c" "$ROOT/libs/security/src/secret/secret.c" "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" "$ROOT/libs/image/src/core/color_desc.c" "$ROOT/libs/image/src/core/struct_header.c" \
     -o "$B/cpu-$tag-$triple" 2> "$B/cpu-$tag-$triple.err" || return 1
   xarch_run "$triple" "$qemu" "$B/cpu-$tag-$triple" > "$B/cpu-$tag-$triple.txt" 2>> "$B/cpu-$tag-$triple.err" || return 1
   awk '/^shape-cpu.hash/{h=$2} /^shape-cpu.count/{c=$2} /^shape-cpu.render-hash/{rh=$2} /^shape-cpu.render-count/{rc=$2}
@@ -1254,7 +1257,7 @@ sh_want="$sh_hash $sh_count $st_hash $st_count $sp_hash $sp_count $sk_hash $sk_c
 # The probe is built with shape-scene's sources, shape-geometry's (the paths, the maps, the hash) and, because
 # those call math, math's, and cutil's real allocator.c and atomic.c (the scene's mutex is cutil's header-only GCU_MUTEX_T and its
 # reference counts are cutil's GCU_Atomic_Size, on every target; no stand-in is used here).
-SCFLAGS="-std=c17 -O2 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -pthread -DGSHSCENE_BUILD -DGSHGEOM_BUILD -DGMATH_BUILD -DGCOL_BUILD -DGIMG_BUILD -I$SCENE/include -I$gsc/generated -I$GEOM/include -I$gg/generated -I$MATH/include -I$mg/generated -I$ROOT/libs/cutil/include -I$B/gen/cutil/include -I$ROOT/libs/color/include -I$B/gen/color/generated -I$ROOT/libs/image/include -I$B/gen/image/generated"
+SCFLAGS="-std=c17 -O2 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -pthread -DGSHSCENE_BUILD -DGSHGEOM_BUILD -DGMATH_BUILD -DGCOL_BUILD -DGIMG_BUILD -I$SCENE/include -I$gsc/generated -I$GEOM/include -I$gg/generated -I$MATH/include -I$mg/generated -I$ROOT/libs/cutil/include -I$B/gen/cutil/include -I$ROOT/libs/color/include -I$B/gen/color/generated -I$ROOT/libs/security/include -I$B/gen/security/generated -I$ROOT/libs/image/include -I$B/gen/image/generated"
 
 # scene_run TRIPLE CC QEMU TAG FLAGS... -> prints "HASH COUNT STROKE_HASH STROKE_COUNT PLANE_HASH PLANE_COUNT PLACEHOLDER_HASH PLACEHOLDER_COUNT IMAGE_HASH IMAGE_COUNT IMAGE_PAINT_HASH IMAGE_PAINT_COUNT MASK_HASH MASK_COUNT PRIMITIVE_HASH PRIMITIVE_COUNT PATTERN_HASH PATTERN_COUNT HATCH_HASH HATCH_COUNT"
 scene_run() {
@@ -1262,8 +1265,9 @@ scene_run() {
   shift 4
   # shellcheck disable=SC2086
   "$cc" $SCFLAGS "$@" "$SCENE/tools/corpus-hash.c" $(find "$SCENE/src" -name '*.c' | sort) $(find "$GEOM/src" -name '*.c' | sort) "$MATH"/src/elementary/*.c \
-    "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" "$ROOT/libs/color/src/gamut/gamut.c" \
-    "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" -o "$B/scene-$tag-$triple" 2> "$B/scene-$tag-$triple.err" || return 1
+    "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" $(find "$ROOT/libs/color/src" -name '*.c' | sort) "$ROOT/libs/security/src/md5/md5.c" "$ROOT/libs/security/src/secret/secret.c" \
+    "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" \
+    "$ROOT/libs/image/src/core/color_desc.c" "$ROOT/libs/image/src/core/struct_header.c" -o "$B/scene-$tag-$triple" 2> "$B/scene-$tag-$triple.err" || return 1
   xarch_run "$triple" "$qemu" "$B/scene-$tag-$triple" > "$B/scene-$tag-$triple.txt" 2>> "$B/scene-$tag-$triple.err" || return 1
   awk '$1=="shape-scene.hash"{h=$2} $1=="shape-scene.count"{c=$2} $1=="shape-scene.stroke-hash"{sh=$2} $1=="shape-scene.stroke-count"{sc=$2}
        $1=="shape-scene.plane-hash"{ph=$2} $1=="shape-scene.plane-count"{pc=$2}
@@ -1389,7 +1393,8 @@ font_build() {
   # shellcheck disable=SC2086
   { echo "${FONT_MAIN:-$FONT/tools/scene-hash.c}"; find "$FONT/src" "$CPU/src" "$SCENE/src" "$GEOM/src" -name '*.c' | sort;
     ls "$MATH"/src/elementary/*.c; echo "$ROOT/libs/cutil/src/allocator.c"; echo "$ROOT/libs/cutil/src/atomic.c";
-    echo "$ROOT/libs/cutil/src/file.c"; echo "$ROOT/libs/color/src/gamut/gamut.c"; echo "$ROOT/libs/image/src/raster/raster.c";
+    echo "$ROOT/libs/cutil/src/file.c"; find "$ROOT/libs/color/src" -name '*.c' | sort; echo "$ROOT/libs/security/src/md5/md5.c"; echo "$ROOT/libs/security/src/secret/secret.c"; echo "$ROOT/libs/image/src/raster/raster.c";
+    echo "$ROOT/libs/image/src/core/color_desc.c"; echo "$ROOT/libs/image/src/core/struct_header.c";
     echo "$ROOT/libs/image/src/core/allocator.c"; echo "$ROOT/libs/image/src/core/budget.c"; } > "$objs/sources"
   # One object per source, named by its path so that two libraries' raster.c do not meet.
   # shellcheck disable=SC2086

@@ -201,14 +201,15 @@ mkdir -p "$W/cutil/src" "$W/cutil/gen"
 cp -r "$CUTIL/include" "$W/cutil/include"
 cp "$CUTIL/src/allocator.c" "$CUTIL/src/atomic.c" "$W/cutil/src/"
 make -s -C "$CUTIL" BUILD_DIR="$W/cutil/gen" "$W/cutil/gen/include/ghoti.io/cutil/libver_gen.h" > "$W/logs/cutil-libver.log" 2>&1 || { echo "shape.sh: cutil libver_gen.h failed (see $W/logs/cutil-libver.log)" >&2; exit 2; }
-# color's headers, its generated libver_gen.h and gamut.c: the scene names its types and calls gcol_gamut_identify.
+# color's headers, its generated libver_gen.h and its sources: the scene names its types and calls
+# gcol_gamut_identify, and image's description check, which raster.c calls, reads profiles and curves with color.
 COLOR="$ROOT/libs/color"
 rm -rf "$W/color"
 mkdir -p "$W/color/src" "$W/color/gen"
 cp -r "$COLOR/include" "$W/color/include"
-cp "$COLOR/src/gamut/gamut.c" "$W/color/src/"
+cp -r "$COLOR/src/." "$W/color/src/"
 make -s -C "$COLOR" SKIP_DEP_CHECK=1 BUILD_DIR="$W/color/gen" "$W/color/gen/generated/ghoti.io/color/libver_gen.h" > "$W/logs/color-libver.log" 2>&1 || { echo "shape.sh: color libver-gen failed (see $W/logs/color-libver.log)" >&2; exit 2; }
-# image's headers, its generated libver_gen.h, raster.c and its allocator.c: a target names a raster and the test sink
+# image's headers, its generated libver_gen.h, raster.c and what it calls: a target names a raster and the test sink
 # stamps one (story 13a).
 IMAGE="$ROOT/libs/image"
 rm -rf "$W/image"
@@ -217,7 +218,7 @@ cp -r "$IMAGE/include" "$W/image/include"
 cp "$IMAGE/src/raster/raster.c" "$IMAGE/src/raster/raster_internal.h" "$W/image/src/"
 mkdir -p "$W/image/core"
 cp "$IMAGE/src/core/"*.h "$W/image/core/"
-cp "$IMAGE/src/core/allocator.c" "$IMAGE/src/core/budget.c" "$W/image/core/"
+cp "$IMAGE/src/core/allocator.c" "$IMAGE/src/core/budget.c" "$IMAGE/src/core/color_desc.c" "$IMAGE/src/core/struct_header.c" "$W/image/core/"
 make -s -C "$IMAGE" SKIP_DEP_CHECK=1 BUILD_DIR="$W/image/gen" "$W/image/gen/generated/ghoti.io/image/libver_gen.h" > "$W/logs/image-libver.log" 2>&1 || { echo "shape.sh: image libver-gen failed (see $W/logs/image-libver.log)" >&2; exit 2; }
 rm -rf "$W/scene"
 mkdir -p "$W/scene/tools" "$W/scene/gen" "$W/scene/tests"
@@ -263,6 +264,9 @@ for lib in font compress security unicode; do
   [ "$lib" = font ] || { rm -rf "$W/$lib"; mkdir -p "$W/$lib"; cp -r "$ROOT/libs/$lib/include" "$W/$lib/include"; }
   make -s -C "$ROOT/libs/$lib" SKIP_DEP_CHECK=1 BUILD_DIR="$W/$lib/gen" "$W/$lib/gen/generated/ghoti.io/$lib/libver_gen.h" > "$W/logs/$lib-libver.log" 2>&1 || { echo "shape.sh: $lib libver_gen.h failed (see $W/logs/$lib-libver.log)" >&2; exit 2; }
 done
+# color's profile code digests with security's MD5, which wipes its state with secret.c.
+mkdir -p "$W/security/src"
+cp "$ROOT/libs/security/src/md5/md5.c" "$ROOT/libs/security/src/secret/secret.c" "$W/security/src/"
 # The success scene (story 16): font's example program, the pinned font and the committed output.
 SUCCESS="$ROOT/suite/tools/shape-success"
 SUCCESS_FONT=${SUCCESS_FONT:-$SUCCESS/data/DejaVuSans.ttf}
