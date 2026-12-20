@@ -10,7 +10,7 @@
 #   - the per-binary timeout: a test binary that finishes passes, one that hangs fails the script with a
 #     verdict that says it did not finish (and does not take the time a hang would).
 #
-# Run from the workspace root:  suite/tools/xarch/jit-arm64-selftest.sh
+# Run from the directory that holds suite/:  suite/tools/xarch/jit-arm64-selftest.sh
 # The test binaries of the timeout trial are built with the host's compiler; the script needs `gcc`,
 # `readelf` and `file`, which jit-arm64.sh needs in any case.
 
