@@ -304,22 +304,25 @@ build_stack() { # <arch>
 }
 
 # The direct test-binary runner does not inherit the exports in lang-wasm's
-# Makefile. Fetch the exact pinned spec corpus into this architecture's copied
-# runtime-jit tree and verify every file before any WAST test starts.
+# Makefile. runtime-jit and lang-wasm each pin the part of the spec suite they
+# read; fetch both into this architecture's copied trees and verify every file
+# before any WAST test starts.
 prepare_wast_corpus() { # <arch>
-  local arch="$1" commit corpus log
-  commit=$(cat "$SRC/runtime-jit/tools/wasm/WASM_SPEC_COMMIT") ||
-    fail "cannot read the pinned WebAssembly spec commit ($arch)"
-  corpus="$SRC/runtime-jit/third_party/wasm-spec/$commit"
-  log="$S/$arch/fetch-wasm-spec.log"
-  sh "$SRC/runtime-jit/tools/wasm/fetch.sh" >"$log" 2>&1 ||
-    { tail -30 "$log" >&2; fail "pinned WebAssembly spec fetch failed ($arch)"; }
-  (cd "$corpus" && sha256sum -c "$SRC/runtime-jit/tools/wasm/SHA256SUMS") \
-    >"$S/$arch/verify-wasm-spec.log" 2>&1 ||
-    { tail -30 "$S/$arch/verify-wasm-spec.log" >&2; fail "pinned WebAssembly spec verification failed ($arch)"; }
-  [ -d "$corpus/test" ] && [ -f "$corpus/test/LICENSE" ] ||
-    fail "pinned WebAssembly spec corpus is incomplete ($arch)"
-  say "  pinned WebAssembly spec corpus $commit fetched and verified ($arch)"
+  local arch="$1" lib commit corpus log
+  for lib in runtime-jit lang-wasm; do
+    commit=$(cat "$SRC/$lib/tools/wasm/WASM_SPEC_COMMIT") ||
+      fail "cannot read the pinned WebAssembly spec commit of $lib ($arch)"
+    corpus="$SRC/$lib/third_party/wasm-spec/$commit"
+    log="$S/$arch/fetch-wasm-spec-$lib.log"
+    sh "$SRC/$lib/tools/wasm/fetch.sh" >"$log" 2>&1 ||
+      { tail -30 "$log" >&2; fail "pinned WebAssembly spec fetch failed ($lib, $arch)"; }
+    (cd "$corpus" && sha256sum -c "$SRC/$lib/tools/wasm/SHA256SUMS") \
+      >"$S/$arch/verify-wasm-spec-$lib.log" 2>&1 ||
+      { tail -30 "$S/$arch/verify-wasm-spec-$lib.log" >&2; fail "pinned WebAssembly spec verification failed ($lib, $arch)"; }
+    [ -d "$corpus/test" ] && [ -f "$corpus/test/LICENSE" ] ||
+      fail "pinned WebAssembly spec corpus is incomplete ($lib, $arch)"
+    say "  pinned WebAssembly spec corpus $commit fetched and verified ($lib, $arch)"
+  done
 }
 
 # ---- Running test binaries -------------------------------------------------------
@@ -371,9 +374,9 @@ run_binary() { # <arch> <lib> <name> [VAR=value ...]
   local envs=(LD_LIBRARY_PATH="$pfx/lib/ghoti.io:$dir" "$@")
   if [ "$lib/$name" = "lang-wasm/testSpec_suite" ]; then
     local commit corpus data_file
-    commit=$(cat "$SRC/runtime-jit/tools/wasm/WASM_SPEC_COMMIT") ||
+    commit=$(cat "$SRC/lang-wasm/tools/wasm/WASM_SPEC_COMMIT") ||
       fail "cannot read the pinned WebAssembly spec commit ($arch)"
-    corpus="$SRC/runtime-jit/third_party/wasm-spec/$commit/test"
+    corpus="$SRC/lang-wasm/third_party/wasm-spec/$commit/test"
     [ -d "$corpus" ] || fail "pinned WebAssembly spec corpus is missing ($arch)"
     for data_file in data-wast-classification.tsv data-wast-assertion-skips.tsv \
       data-wast-jit-rules.tsv; do

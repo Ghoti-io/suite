@@ -56,14 +56,14 @@ cd /w/$l || exit 2
 # of the container filesystem, which the Windows binary can open.
 wast_env=()
 if [ "$l" = lang-wasm ]; then
-  spec_commit=$(cat /w/runtime-jit/tools/wasm/WASM_SPEC_COMMIT) || exit 2
-  spec_dir="/w/runtime-jit/third_party/wasm-spec/$spec_commit"
-  sh /w/runtime-jit/tools/wasm/fetch.sh > /w/logs/lang-wasm.wast-fetch.log 2>&1 || {
+  spec_commit=$(cat /w/lang-wasm/tools/wasm/WASM_SPEC_COMMIT) || exit 2
+  spec_dir="/w/lang-wasm/third_party/wasm-spec/$spec_commit"
+  sh /w/lang-wasm/tools/wasm/fetch.sh > /w/logs/lang-wasm.wast-fetch.log 2>&1 || {
     tail -n 30 /w/logs/lang-wasm.wast-fetch.log >&2
     echo "m1-lib: pinned WebAssembly spec fetch failed" >&2
     exit 2
   }
-  (cd "$spec_dir" && sha256sum -c /w/runtime-jit/tools/wasm/SHA256SUMS) \
+  (cd "$spec_dir" && sha256sum -c /w/lang-wasm/tools/wasm/SHA256SUMS) \
     > /w/logs/lang-wasm.wast-verify.log 2>&1 || {
     tail -n 30 /w/logs/lang-wasm.wast-verify.log >&2
     echo "m1-lib: pinned WebAssembly spec verification failed" >&2

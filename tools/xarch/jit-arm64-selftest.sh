@@ -84,7 +84,7 @@ old_got=$(printf '%s\n' "$sample" | grep '^\[  SKIPPED \] [A-Za-z0-9_]*\.[A-Za-z
 echo "== the per-binary timeout =="
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-SRC="$T/src"; P="$T/prefix"; S="$T/scratch"
+SRC="$T/src"; P="$T/prefix"; S="$T/scratch"; FAILURE_RESULTS="$S"  # sourced as /scratch, the container's
 mkdir -p "$SRC/fake/build/linux/release/apps" "$P/lib/ghoti.io" "$S"
 cat > "$T/hang.c" <<'EOC'
 #include <stdio.h>
