@@ -44,7 +44,7 @@ http-server https://github.com/Ghoti-io/http-server.git master cutil,certificate
 runtime-heap https://github.com/Ghoti-io/runtime-heap.git master cutil,runtime-core
 runtime-debug https://github.com/Ghoti-io/runtime-debug.git master cutil,text,runtime-core
 runtime-jit https://github.com/Ghoti-io/runtime-jit.git master cutil,runtime-core
-lang-wasm  https://github.com/Ghoti-io/lang-wasm.git  master cutil,runtime-core,runtime-jit,?runtime-debug
+lang-wasm  https://github.com/Ghoti-io/lang-wasm.git  master cutil,security,runtime-core,runtime-heap,runtime-debug,runtime-jit
 lang-tang https://github.com/Ghoti-io/lang-tang.git master cutil,unicode,runtime-core,runtime-heap,runtime-jit,runtime-debug,text,ctang
 bridge-tang-wasm https://github.com/Ghoti-io/bridge-tang-wasm.git master cutil,runtime-core,runtime-heap,runtime-jit,lang-tang,lang-wasm
 lang-ecmascript https://github.com/Ghoti-io/lang-ecmascript.git master cutil,unicode,regex,security,math,runtime-core,runtime-heap
