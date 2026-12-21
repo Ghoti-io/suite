@@ -1,0 +1,29 @@
+# The Node oracle with full ICU, pinned (SU-7).
+#
+# A JavaScript library asks this container what a real engine answers, and the answer is only worth comparing with when
+# its data is known: which V8, which ICU, which CLDR release, which Unicode version, which zone database. The official
+# Node image is built with the whole of ICU's data (`icu_small` false: every locale, not the English-only subset), so
+# no rebuild is needed; what this file adds is the pin by digest and the versions the container must print when asked,
+# which `check.sh` verifies. A tag can be moved under a name and a digest cannot.
+#
+# **Asking for the root locale.** V8 does not treat the tag `und` as a supported locale: `Intl.DateTimeFormat
+# .supportedLocalesOf(["und"])` is empty, and a call that names `und` is answered in the default locale. The default
+# locale comes from the environment, so the root locale is asked for by running the container with `LC_ALL=und` and
+# passing no locale argument (`und_environment` below). Without it the answers are `en-US`'s, which look plausible and
+# are not the root locale's.
+#
+# **Which built-ins it lacks.** This V8 (13.6) has not shipped, as of this pin: `Math.sumPrecise`,
+# `Iterator.concat`, `Uint8Array.fromBase64` and the base64 and hex methods of `Uint8Array`, and
+# `Map.prototype.getOrInsert` with `getOrInsertComputed` (and the same on `WeakMap`). An oracle answer for one of these
+# is the absence of the function, not a disagreement. `check.sh` prints the list it finds so a re-pin shows what moved.
+#
+# A newer pin needs a written reason and its own commit: new answers that disagree are findings to triage.
+image=docker.io/library/node:24-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
+node=v24.21.0
+v8=13.6.233.17-node.53
+icu=78.3
+cldr=48.0
+unicode=17.0
+tz=2026c
+icu_data=full
+und_environment=LC_ALL=und
