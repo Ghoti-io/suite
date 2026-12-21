@@ -42,7 +42,7 @@ Clone the libraries, build them, and build this manual from
 | [Layout](@ref layout_library) | Box layout: block and inline, flex, grid and table layout of a styled document into positioned fragments. A stub so far: it reports its version, and nothing is laid out. |
 | [Layout Inline](@ref layout-inline) | Line and paragraph layout: line breaking, bidirectional ordering, justification, hyphenation, vertical text, annotations, columns and exclusions, over `font`'s shaping. |
 | [Layout Paint](@ref layout-paint) | The painting of a layout's fragments into a shape-scene list. A stub so far: it reports its version, and nothing is painted. |
-| [Locale](@ref locale) | CLDR locale data for the other libraries, one pinned release compiled in. So far the root locale's numbers, list patterns and Gregorian date names and patterns, and the locale-independent tables. Depends on CUtil. |
+| [Locale](@ref locale) | CLDR locale data for the other libraries, one pinned release compiled in. So far the root locale's numbers, list patterns and Gregorian date names and patterns, the root collation table, and the locale-independent tables. Depends on CUtil; its tests use Unicode. |
 | [Markup](@ref markup) | The document model: CSS with its object model and Typed OM, HTML, XML, the tree HTML and XML build, the Web Animations model, and the Encoding Standard. |
 | [Math](@ref math) | Deterministic elementary functions for `double`, with the same result bits across supported hosts and measured error within one ulp. |
 | [Model](@ref model_library) | Wavefront OBJ and MTL, STL in both spellings, and Geomview OFF. |
