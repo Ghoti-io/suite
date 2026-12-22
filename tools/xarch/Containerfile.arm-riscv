@@ -1,0 +1,27 @@
+# 32-bit ARM and RISC-V cross compilers on top of ghoti-xarch:sid-gcc16
+# (Containerfile.gcc16).  Tag ghoti-xarch-arm-riscv:sid-gcc16.
+#
+# No library is released for these targets; the image is for the code that is
+# written per processor, such as math's rounding-mode readers
+# (libs/math/tools/check-rounding-mode.sh, run by mode.sh here).  It is an
+# image of its own so that adding a target does not change the one the seven
+# supported targets are checked in.  The packages come from the same dated
+# snapshot as the base, and are GCC 16 too.
+#
+# armhf passes arguments in VFP registers; armel is the software ABI, with and
+# without a VFP behind it (-mfloat-abi=softfp or soft).
+FROM localhost/ghoti-xarch:sid-gcc16
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      gcc-16-arm-linux-gnueabihf \
+      gcc-16-arm-linux-gnueabi \
+      gcc-16-riscv64-linux-gnu \
+      libc6-dev-armhf-cross \
+      libc6-dev-armel-cross \
+      libc6-dev-riscv64-cross \
+      python3 \
+ && for t in arm-linux-gnueabihf arm-linux-gnueabi riscv64-linux-gnu; do \
+      ln -sf "$t-gcc-16" "/usr/bin/$t-gcc"; \
+    done \
+ && rm -rf /var/lib/apt/lists/*
