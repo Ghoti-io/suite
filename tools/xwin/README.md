@@ -481,6 +481,31 @@ own `make test` runs, layout's corpus included: the win64 build answers it and
 the answers are scored against the browsers' recordings. The checkout must hold
 what the two libraries' `tools/*/fetch.sh` put in `third_party/`.
 
+## net and http-server: `net.sh`
+
+`net.sh [scratch-dir]` stages nine libraries as committed (cutil, security,
+unicode, certificate, tls, compress, http, net and http-server), builds them
+for win64 with their own Makefiles in `Containerfile.wine`'s image, builds all
+of net's and http-server's examples and test programs, and runs both libraries'
+tests under wine. The numbers that ran and skipped are pinned in
+`net-win.sh`; every skip is printed with its reason, and a test that the
+sources name and the build left out fails the run.
+
+It then starts each example server on a console (`net-console.c`), makes one
+request to it, and stops it: `toyline` by the end of its input, `echo_server`
+and `fit_server` by Ctrl+C. Each has to answer and end with status 0. Three
+planted defects, one in each library and one in the examples' console handler,
+must each be caught. `NET_XWIN_PARTS="tests examples plants"` leaves parts out.
+
+```bash
+suite/tools/xwin/net.sh /path/to/scratch                 # podman on the host
+M1_IN_IMAGE=1 bash suite/tools/xwin/net.sh /w            # already inside the image
+```
+
+Not shown: Ctrl+Break, which wine 10 gives to no handler; a closed console, a
+logoff and a shutdown, which nothing here can produce; accept errors, since
+nothing makes `AcceptEx` fail; and everything about a real Windows machine.
+
 # chron's system time zone: `chron-run.sh`
 
 ```bash
