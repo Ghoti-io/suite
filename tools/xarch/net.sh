@@ -206,11 +206,11 @@ TlsEndpoint.OldContextsServeThroughAPoisoningAllocator"
 # these, and one or two of net's that need a 64-bit size_t or no fibers.
 pinned() {
   case "$ARCH/$1" in
-    i686/net | powerpc/net) echo "637 19" ;;
-    s390x/net | powerpc64/net | sparc64/net) echo "637 18" ;;
-    aarch64/net) echo "637 1" ;;
-    aarch64/http-server) echo "1680 0" ;;
-    */http-server) echo "1630 52" ;;
+    i686/net | powerpc/net) echo "668 19" ;;
+    s390x/net | powerpc64/net | sparc64/net) echo "668 18" ;;
+    aarch64/net) echo "668 1" ;;
+    aarch64/http-server) echo "1689 0" ;;
+    */http-server) echo "1639 52" ;;
     *) echo "none" ;;
   esac
 }

@@ -91,8 +91,8 @@ export -f one; export NET_XWIN_TIMEOUT=${NET_XWIN_TIMEOUT:-600}
 # that starts to skip has to say why in its own text first.
 pinned() {             # $1 = library
   case $1 in
-    net) echo "627 11" ;;
-    http-server) echo "1680 6" ;;
+    net) echo "659 15" ;;
+    http-server) echo "1689 9" ;;
   esac
 }
 run_tests() {          # $1 = library
@@ -118,8 +118,9 @@ run_tests() {          # $1 = library
   [ "$ran $skipped" = "$(pinned $1)" ] || bad+=("$1: $ran ran and $skipped skipped, pinned: $(pinned $1)")
   # A test left out by the preprocessor is no skip and shows nowhere, so every
   # one the sources name has to have run. Left out on purpose: the arms for a
-  # build without fibers, which this one has, and sockets inherited from a
-  # parent process, of which Windows has none (test_inherit says so there).
+  # build without fibers, which this one has, and sockets passed by number and
+  # named in the environment, which Windows does not do. The tests of a listener
+  # that another process describes have to have run.
   python3 - /w/$1/tests/unit $d <<'PY' || bad+=("$1 has tests that are not built for Windows")
 import glob, re, sys
 named, ran = set(), set()
@@ -128,7 +129,7 @@ for f in glob.glob(sys.argv[1] + '/*.cpp'):
 for f in glob.glob(sys.argv[2] + '/*.txt'):
     ran |= set(re.findall(r'^\[ RUN      \] (\S+)', open(f, encoding='utf-8', errors='replace').read(), re.M))
 left = [t for t in sorted(named - ran) if not re.fullmatch(
-    r'Inherited\..*|Fiber\w*\.NeedsFibers|Fiber\.EveryCallIsUnsupportedWhereThereAreNoFibers', t)]
+    r'Inherited\.(?!AnotherProcessServes|ASharedSocketIsChecked|IsUnsupportedOnWindows).*|Fiber\w*\.NeedsFibers|Fiber\.EveryCallIsUnsupportedWhereThereAreNoFibers', t)]
 print('  tests named in the sources: %d; not built for Windows: %s' % (len(named), ', '.join(left) or 'none but those meant to be'))
 sys.exit(1 if left or not named else 0)
 PY
