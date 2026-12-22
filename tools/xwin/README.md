@@ -480,3 +480,27 @@ then runs `m1-lib.sh lib` for layout-inline and for layout, so each library's
 own `make test` runs, layout's corpus included: the win64 build answers it and
 the answers are scored against the browsers' recordings. The checkout must hold
 what the two libraries' `tools/*/fetch.sh` put in `third_party/`.
+
+# chron's system time zone: `chron-run.sh`
+
+```bash
+./suite/tools/xwin/chron-run.sh [scratch-dir]      # default /tmp/xwin-chron
+```
+
+It builds cutil and chron for win64 and runs chron's six zone test programs. Then
+it runs the one test that asks Windows for the machine's zone, with a different
+zone and region before each of eight runs, and a ninth that expects a wrong
+answer and must fail. Exit 0 needs all of that and no compiler warning.
+
+What it shows is that the calls are made and read correctly: the zone's name
+arrives, the region chooses between `America/Los_Angeles` and
+`America/Vancouver`, and the offset is right.
+
+What it cannot show:
+
+- Wine takes the zone from the Unix side and finds a Windows name with the same
+  rules. It never reports daylight time turned off, a name CLDR does not have, or
+  no name. Those are tested as plain data in `testWindows_local`.
+- That Windows fills these fields in as it documents. Only a Windows machine
+  settles that: set to Eastern Standard Time with the region Canada, it must
+  answer `America/Toronto`, and with daylight time turned off, `Etc/GMT+5`.
