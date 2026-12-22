@@ -25,10 +25,8 @@
 #      not run on this host without qemu, and under qemu it does. A foreign
 #      result that was quietly the host's would pass everything below.
 #   2. For each target, compiles ALL the sources of cutil and security, each
-#      with its own library's flags and -Werror (a cutil source that refuses
-#      the target with its own #error is named and left out, which only
-#      32-bit powerpc's atomics do), links mlkem-probe.c against both as
-#      archives (nothing stubbed: the wipe, the comparison and the kernel
+#      with its own library's flags and -Werror, links mlkem-probe.c against
+#      both as archives (nothing stubbed: the wipe, the comparison and the kernel
 #      generator are the library's own), runs it under qemu-user (the host's
 #      directly), and requires every case to pass and its output to be
 #      IDENTICAL to the host's apart from the sizeof line. The host's run must
@@ -117,24 +115,7 @@ build_cutil() {    # NAME CC [QEMU] -> $B/NAME/cutil
   f64=$(xarch_run "$name" "$qemu" "$d/float_identifier" 64) || return 1
   [ -n "$f32" ] && [ -n "$f64" ] || return 1
   sed "s/FLOAT32/$f32/; s/FLOAT64/$f64/" "$CUTIL/src/float.h.template" > "$d/include/ghoti.io/cutil/float.h"
-  # A cutil source that refuses this target with its own #error (atomic.c
-  # needs lock-free 8-byte atomics, which 32-bit powerpc does not have) is
-  # named and left out; any other failure fails the build. Both libraries go
-  # in as archives, so only what the probe reaches is linked (security's AES
-  # dispatch, which uses those atomics, is not), and the link fails if the
-  # probe reaches a source left out.
-  local f bad=0
-  compile_tree cutil "$CUFLAGS" "$DEPINC -I $d/include -I $B/include" "$d/cutil" "$cc" "$CUTIL" > "$d/cutil.log"
-  for f in "$d"/cutil/*.failed; do
-    [ -e "$f" ] || continue
-    if grep -q 'error: #error' "${f%.failed}.log"; then
-      echo "   cutil refuses this target: $(basename "${f%.o.failed}" | sed 's/^cutil-//').c ($(grep -m1 'error: #error' "${f%.failed}.log" | sed 's/.*#error //'))"
-      rm -f "${f%.failed}" "$f"
-    else
-      cat "$d/cutil.log"; bad=1
-    fi
-  done
-  [ $bad -eq 0 ] || return 1
+  compile_tree cutil "$CUFLAGS" "$DEPINC -I $d/include -I $B/include" "$d/cutil" "$cc" "$CUTIL" || return 1
   "${cc%gcc}ar" rcs "$d/libcutil.a" "$d"/cutil/*.o
 }
 

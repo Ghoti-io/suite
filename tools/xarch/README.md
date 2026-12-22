@@ -895,12 +895,12 @@ by one bit, built for s390x, must fail.
 suite/tools/xarch/mlkem-host.sh /path/to/scratch
 ```
 
-cutil's `atomic.c` refuses 32-bit powerpc with its own `#error` (it needs
-lock-free 8-byte atomics); the script names it and leaves it out. Both
-libraries are linked as archives, so only what the probe reaches is pulled
-in, and the link would fail if that needed `atomic.c`. security's AES
-dispatch does, so security as a whole does not link on 32-bit powerpc; its
-SHA-3 and ML-KEM-768 objects do.
+Every source of both libraries compiles for every target. 32-bit powerpc has
+no lock-free 8-byte atomics, and cutil's `atomic.c` puts those behind a lock
+there; it refuses only a target without lock-free atomics of one, two and four
+bytes. Both libraries are linked as archives, so only what the probe reaches is
+pulled in; `net.sh` below is what links and runs the whole of both on 32-bit
+powerpc.
 This is the probe, not security's `make test` (gtest is not in the image), and
 qemu-user is not hardware.
 
