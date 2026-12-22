@@ -91,7 +91,7 @@ export -f one; export NET_XWIN_TIMEOUT=${NET_XWIN_TIMEOUT:-600}
 # that starts to skip has to say why in its own text first.
 pinned() {             # $1 = library
   case $1 in
-    net) echo "626 11" ;;
+    net) echo "627 11" ;;
     http-server) echo "1680 6" ;;
   esac
 }
