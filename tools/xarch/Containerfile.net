@@ -1,0 +1,49 @@
+# The image of net.sh: ghoti-xarch-archive:sid-gcc16-gtest with a C++ compiler
+# and a googletest for the two targets that image leaves out, powerpc64 and
+# aarch64.  Tag ghoti-xarch-net:sid-gcc16-gtest.
+#
+# net and http-server are gated by C++ tests, which take apart lengths, ports,
+# addresses and hashes from the wire and count time and memory in integers of
+# fixed width.  With this child every foreign target of targets.sh has a g++
+# and a gtest:
+#
+#   i686       32-bit size_t and pointers
+#   s390x      64-bit big-endian
+#   powerpc    32-bit big-endian, whose 64-bit atomics take a lock
+#   powerpc64  64-bit big-endian
+#   sparc64    64-bit big-endian with strict alignment: an unaligned load traps
+#   aarch64    64-bit little-endian, with a weaker memory order than x86-64
+#
+# The parents pin the base by digest and apt to a dated snapshot; this image
+# installs from the same snapshot, so its g++ is the same 16.2.0.  The aarch64
+# g++ is already in ghoti-xarch:sid-gcc16; only its gtest is added.
+FROM localhost/ghoti-xarch-archive:sid-gcc16-gtest
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      g++-16-powerpc64-linux-gnu \
+ && ln -sf powerpc64-linux-gnu-g++-16 /usr/bin/powerpc64-linux-gnu-g++ \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    for t in powerpc64 aarch64; do \
+      for b in g++ ar ranlib nm objdump readelf strip objcopy; do \
+        test -x "/usr/bin/$t-linux-gnu-$b"; \
+      done; \
+      d=/opt/$t; mkdir -p $d/lib/pkgconfig /tmp/gtest-build; cd /tmp/gtest-build; \
+      for f in gtest-all gtest_main; do \
+        $t-linux-gnu-g++ -std=c++20 -O1 -fPIC \
+          -I/usr/src/googletest/googletest \
+          -I/usr/src/googletest/googletest/include \
+          -c /usr/src/googletest/googletest/src/$f.cc -o $f.o; \
+      done; \
+      $t-linux-gnu-ar rcs $d/lib/libgtest.a gtest-all.o; \
+      $t-linux-gnu-ar rcs $d/lib/libgtest_main.a gtest_main.o; \
+      printf "Name: gtest\nDescription: googletest for $t\nVersion: 0\nLibs: -L$d/lib -lgtest -pthread\nCflags: -I/usr/src/googletest/googletest/include\n" \
+        > $d/lib/pkgconfig/gtest.pc; \
+      printf "Name: gtest_main\nDescription: googletest main for $t\nVersion: 0\nRequires: gtest\nLibs: -L$d/lib -lgtest_main\nCflags: -I/usr/src/googletest/googletest/include\n" \
+        > $d/lib/pkgconfig/gtest_main.pc; \
+      rm -rf /tmp/gtest-build; \
+    done
+
+WORKDIR /work

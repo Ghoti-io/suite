@@ -903,3 +903,30 @@ dispatch does, so security as a whole does not link on 32-bit powerpc; its
 SHA-3 and ML-KEM-768 objects do.
 This is the probe, not security's `make test` (gtest is not in the image), and
 qemu-user is not hardware.
+
+## net and http-server: `net.sh` and `Containerfile.net`
+
+`net.sh ARCH` builds nine libraries (cutil, security, unicode, certificate,
+tls, compress, http, net and http-server) for ARCH with their own Makefiles,
+and runs every test program and every fuzz corpus of net and http-server under
+qemu-user. ARCH is i686, s390x, powerpc, powerpc64, sparc64 or aarch64, and
+`all` is each in turn. The numbers that ran and skipped are pinned per target
+in the script. cutil has fibers on x86-64 and arm64 only, so elsewhere the
+tests that need one skip, and say so. Three tests of net's that start the test
+program again with `execv` are left out by name: the kernel does not run a
+foreign binary without qemu.
+
+A planted defect must be caught in each run: on a big-endian target a
+host-order read in net's PROXY reader and in http-server's settings, and on a
+32-bit one a value cut to a `size_t`. All three pass every test on x86-64.
+
+```bash
+podman build -t localhost/ghoti-xarch-net:sid-gcc16-gtest \
+  -f suite/tools/xarch/Containerfile.net suite/tools/xarch
+podman run --rm -v "$PWD:/work:ro,z" -v /tmp/xnet:/scratch:z \
+  localhost/ghoti-xarch-net:sid-gcc16-gtest bash /work/suite/tools/xarch/net.sh s390x
+```
+
+`NET_XARCH_TESTS` selects test programs by name, `NET_XARCH_PARTS="tests fuzz
+plants"` leaves parts out, and `NET_XARCH_JOBS` is how many programs run at
+once. qemu-user is not hardware, and the kernel and its sockets are the host's.
