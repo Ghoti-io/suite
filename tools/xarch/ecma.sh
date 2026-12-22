@@ -80,7 +80,8 @@ run_env() {
   timeout -k 10 "$TMO" "${q[@]}" "${ev[@]}" "$@"
 }
 
-mk() { local lib="$1"; shift; make -C "$SRC/$lib" "${CROSS[@]}" PREFIX="$P" "$@"; }
+# RUN_TARGET: lang-ecmascript's build runs its own image tool, a program of the target.
+mk() { local lib="$1"; shift; make -C "$SRC/$lib" "${CROSS[@]}" PREFIX="$P" RUN_TARGET="$QEMU -L $SYSROOT" "$@"; }
 
 heading "Machinery ($ARCH)"
 cat > "$S/probe.c" <<'EOP'
