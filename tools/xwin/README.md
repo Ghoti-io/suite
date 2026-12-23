@@ -308,7 +308,7 @@ now reads its own lines. This is wine, not Windows.
 
 ```bash
 suite/tools/xwin/certificate.sh [scratch-dir]          # certificate's 547 tests
-WITH_SECURITY=1 suite/tools/xwin/certificate.sh        # and security's 120
+WITH_SECURITY=1 suite/tools/xwin/certificate.sh        # and security's 239
 ```
 
 Cross-builds cutil, `security`, `unicode` and `certificate` for win64 with
