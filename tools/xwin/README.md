@@ -307,7 +307,7 @@ now reads its own lines. This is wine, not Windows.
 ## Certificate and security: `certificate.sh` (certificate, 2026-10-06)
 
 ```bash
-suite/tools/xwin/certificate.sh [scratch-dir]          # certificate's 548 tests
+suite/tools/xwin/certificate.sh [scratch-dir]          # certificate's 556 tests
 WITH_SECURITY=1 suite/tools/xwin/certificate.sh        # and security's 239
 ```
 
@@ -333,9 +333,10 @@ MSYS2. This is wine, not Windows. Since the same day's additions it also
 runs the root-store enumeration (`CertEnumCertificatesInStore`, which links
 `-lcrypt32` after the archive): wine's ROOT store held 152 certificates the library
 read and 3 it counted as unsupported. The count the script requires is in
-`certificate-win.sh` (548 on 2026-12-23, with the revocations that outlive
-their list, those on a delta alone and the linear PEM walk; Linux's 549 less the two
-tests that read a Unix bundle, plus the Windows one); change it with a test. One
+`certificate-win.sh` (556 on 2026-12-23, with the revocations that outlive
+their list, those on a delta alone and the linear PEM walk; Linux's 559 less the two
+tests that read a Unix bundle and the two that count signature checks by standing in
+for security's function, plus the Windows one); change it with a test. One
 test skips itself on every platform, `CrlOracle.WriteThePopulations`, which
 writes the CRL oracle's inputs only when the oracle names a directory for
 them; the run counts skips and requires exactly that one, so a test that
