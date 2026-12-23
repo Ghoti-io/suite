@@ -334,7 +334,7 @@ runs the root-store enumeration (`CertEnumCertificatesInStore`, which links
 `-lcrypt32` after the archive): wine's ROOT store held 152 certificates the library
 read and 3 it counted as unsupported. The count the script requires is in
 `certificate-win.sh` (509 on 2026-12-22, with the revocations that outlive
-their list, those on a delta alone and the linear PEM walk; Linux's 491 less the two
+their list, those on a delta alone and the linear PEM walk; Linux's 510 less the two
 tests that read a Unix bundle, plus the Windows one); change it with a test. One
 test skips itself on every platform, `CrlOracle.WriteThePopulations`, which
 writes the CRL oracle's inputs only when the oracle names a directory for
