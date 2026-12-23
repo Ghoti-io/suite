@@ -41,7 +41,7 @@ net        https://github.com/Ghoti-io/net.git        master cutil,security,tls
 certificate-fetch https://github.com/Ghoti-io/certificate-fetch.git master cutil,certificate,tls,http,net
 dns        https://github.com/Ghoti-io/dns.git        master cutil
 dns-client https://github.com/Ghoti-io/dns-client.git master cutil
-http-client https://github.com/Ghoti-io/http-client.git master cutil,unicode,http
+http-client https://github.com/Ghoti-io/http-client.git master cutil,unicode,http,net
 http-server https://github.com/Ghoti-io/http-server.git master cutil,certificate,tls,http,net,certificate-fetch
 runtime-heap https://github.com/Ghoti-io/runtime-heap.git master cutil,runtime-core
 runtime-debug https://github.com/Ghoti-io/runtime-debug.git master cutil,text,runtime-core
