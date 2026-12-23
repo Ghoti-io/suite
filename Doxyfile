@@ -65,6 +65,11 @@ INPUT                  = suite/suite.md \
                          libs/chron/documentation \
                          libs/chron/examples \
                          libs/chron/CONTRIBUTING.md \
+                         libs/locale/include \
+                         libs/locale/src \
+                         libs/locale/documentation \
+                         libs/locale/examples \
+                         libs/locale/CONTRIBUTING.md \
                          libs/compress/include \
                          libs/compress/src \
                          libs/compress/documentation \
