@@ -68,7 +68,7 @@ run_tests() {          # $1 = library, $2 = the count it must be, $3 = the skips
 
 echo
 echo "=== certificate's unit tests, under wine (make test, the gates cleared: they are Linux's)"
-run_tests certificate 537 1
+run_tests certificate 540 1
 if [ "${WITH_SECURITY:-0}" = 1 ]; then
   echo
   echo "=== security's unit tests, under wine"
