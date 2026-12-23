@@ -891,3 +891,6 @@ if nav_data.exists() and labels:
         end += 1
     nav_data.write_text(src[:at] + "var NAVTREE =\n" + emit_js(tidy(tree)) + ";\n" + src[end:])
 PY
+
+# Links that work on GitHub and that Doxygen copied as written.
+python3 "$SUITE/tools/manual-links.py" "$ROOT" "$SUITE" || exit 1
