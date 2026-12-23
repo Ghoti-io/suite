@@ -72,7 +72,7 @@ run_tests() {          # $1 = library, $2 = the count it must be, $3 = the skips
 
 echo
 echo "=== tls's unit tests, under wine (make test, the gates cleared: they are Linux's)"
-run_tests tls 1844 14
+run_tests tls 1862 14
 
 echo
 echo "=== the control: a client handshake traffic secret derived under the server's label"
