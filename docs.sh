@@ -539,11 +539,19 @@ def page_id(rel):
     stem = re.sub(r"\.md$", "", f"libs/{lib}/{rel}")
     return "md_" + stem.replace("_", "__").replace("/", "_2")
 
-# Only these are Doxygen inputs (see the Doxyfile); a link to any other
-# Markdown file has no page to land on and is left as its text.
+# Only these are Doxygen inputs (see the Doxyfile); a link to any other file
+# has no page to land on and is left as its text.
 def is_input(rel):
     rel = os.path.normpath(rel)
-    return rel == "CONTRIBUTING.md" or rel.startswith("documentation" + os.sep)
+    return rel.endswith(".md") and (
+        rel == "CONTRIBUTING.md" or rel.startswith("documentation" + os.sep))
+
+# A public header has a page of its own, which @ref finds by its path. The
+# path is given from libs/ because header names repeat across the libraries.
+def is_header(rel):
+    rel = os.path.normpath(rel)
+    return (rel.startswith("include" + os.sep) and rel.endswith(".h")
+            and not rel.endswith("internal.h"))
 
 def fix_link(match):
     text, target, fragment = match.group(1), match.group(2), match.group(3) or ""
@@ -552,11 +560,14 @@ def fix_link(match):
     path = pathlib.Path(root / "libs" / lib / target)
     if not path.is_file():
         return match.group(0)
+    if is_header(target):
+        rel = os.path.normpath(target)
+        return f'@ref libs/{lib}/{rel} "{text.strip("`")}"'
     if target.endswith("examples/README.md") or not is_input(target):
         return text
     return f"[{text}](@ref {page_id(target)})"
 
-link = re.compile(r"\[([^\]]+)\]\(([^)#\s]+\.md)(#[^)\s]*)?\)")
+link = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)#\s]+)(#[^)\s]*)?\)")
 anchor = re.compile(r"\[([^\]]+)\]\(#([^)\s]+)\)")
 out = []
 fence = False
