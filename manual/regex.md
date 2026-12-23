@@ -9,6 +9,7 @@
 
 - @subpage md_libs_2regex_2documentation_2dialects "Dialects"
 - @subpage md_libs_2regex_2documentation_2unicode "Unicode data"
+- @subpage md_libs_2regex_2documentation_2conformance "Conformance"
 
 @page regex_development Development
 
