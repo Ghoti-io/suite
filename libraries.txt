@@ -16,7 +16,7 @@ tls         https://github.com/Ghoti-io/tls.git         master cutil,security,ce
 chron      https://github.com/Ghoti-io/chron.git      master cutil
 locale     https://github.com/Ghoti-io/locale.git     master cutil,unicode,chron
 compress   https://github.com/Ghoti-io/compress.git   master cutil,security
-math       https://github.com/Ghoti-io/math.git       master cutil
+math       https://github.com/Ghoti-io/math.git       master -
 regex      https://github.com/Ghoti-io/regex.git      master cutil,unicode,?text
 color      https://github.com/Ghoti-io/color.git      master cutil,security,math
 text       https://github.com/Ghoti-io/text.git       master cutil,chron,unicode,regex
