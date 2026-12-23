@@ -75,7 +75,16 @@ The default install is the sibling `.local/` directory.  This method does not ne
 
 To test as well, add `--test`. Each library's `make test` then runs once every library is installed, because a library's tests can need one that comes after it (regex's need text). Data the tests measure against, which is fetched and never committed, is fetched first by each library's `tools/*/fetch.sh`. `--test=runtime-core,lang-tang` tests only the libraries named (every library is still built and installed). A failure stops the run and names the log, `.bootstrap-<library>.log` in the parent directory.
 
-lang-ecmascript has a gate, `make test-torture`, that runs its suites against a heap that moves every object at every collection, which only a runtime-heap built with `RELOCATE=yes` does. The gate is part of lang-ecmascript's `make test-full`, not of its `make test`, so `install.sh --test` does not run it. It needs `RELOCATE_PREFIX`, the prefix of such a heap, and without it fails, never skips. When `--test` selects lang-ecmascript, `install.sh` builds that heap for you: a second runtime-heap with `RELOCATE=yes`, right after the first, against the main prefix. It installs under the same names as the normal one, so it goes into a prefix of its own beside it: the main prefix with `.relocate` appended (`.local.relocate/` by default, and `.local.relocate/` in the parent directory under `--global`). Pass that directory as `RELOCATE_PREFIX` to `make test-full`. `uninstall` removes it too. lang-tang's own relocation arm (`make test-relocate`) is not run by `install.sh`: it needs every dependency installed beside the relocating heap, and lang-tang's `make test` says plainly that it did not run.
+`--test` runs `make test`, and nothing slower. lang-ecmascript's `make test-full` adds its torture gates, which take much longer than the rest. One of them, `make test-torture`, runs the suites against a heap that moves every object at every collection, which only a runtime-heap built with `RELOCATE=yes` does. That heap installs under the same names as the normal one, so it needs a prefix of its own, and `RELOCATE_PREFIX` names it; without it the gate fails, never skips. `install.sh` does not build it. After an install, from this directory:
+
+```bash
+export PKG_CONFIG_PATH="$PWD/../.local/share/pkgconfig"
+RELOCATE_PREFIX="$HOME/ghoti-relocating-heap"   # any directory of its own
+make -C ../libs/runtime-heap install RELOCATE=yes PREFIX="$RELOCATE_PREFIX"
+make -C ../libs/lang-ecmascript test-full PREFIX="$PWD/../.local" RELOCATE_PREFIX="$RELOCATE_PREFIX"
+```
+
+lang-tang's own relocation arm (`make test-relocate`) is not run by `install.sh` either: it needs every dependency installed beside the relocating heap, and lang-tang's `make test` says plainly that it did not run.
 
 `defiant-storage-postgres` builds in the image (libpq comes with its compiler's base image) but its tests need a Postgres server, which `install.sh` does not start: under `--test` its programs stop, naming the fix. Add `GDEFSPG_TEST_SKIP_SERVER=1` to the command line to skip that arm (it is then reported as `SKIPPED: postgres`, never as passed) and run it on its own through that library's `tools/pg-test.sh`, which starts a throwaway server (its `documentation/postgres.md`).
 
