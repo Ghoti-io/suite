@@ -531,9 +531,11 @@ lines = with_version
 # link to a Markdown file that is not a Doxygen input (the examples index,
 # excluded in the Doxyfile) is left as its text.
 def page_id(rel):
-    # A file that opens with @page has that name, not the md_ one.
+    # A file that opens with @page, or with a title that carries {#name}, has
+    # that name, not the md_ one.
     first = (root / "libs" / lib / rel).read_text().split("\n", 1)[0]
-    named = re.match(r"@page\s+(\S+)", first)
+    named = (re.match(r"@page\s+(\S+)", first)
+             or re.match(r"#\s.*\{#([^}\s]+)\}\s*$", first))
     if named:
         return named.group(1)
     stem = re.sub(r"\.md$", "", f"libs/{lib}/{rel}")
@@ -558,7 +560,7 @@ def fix_link(match):
     if re.match(r"[a-z]+:", target) or target.startswith(("/", "#")):
         return match.group(0)
     path = pathlib.Path(root / "libs" / lib / target)
-    if not path.is_file():
+    if not path.exists():
         return match.group(0)
     if is_header(target):
         rel = os.path.normpath(target)
