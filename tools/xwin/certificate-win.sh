@@ -73,8 +73,8 @@ if [ "${WITH_SECURITY:-0}" = 1 ]; then
   echo
   echo "=== security's unit tests, under wine"
   # The skips are tests of AES instruction paths the processor does not have, and
-  # tests that need Linux. 21 is an x86-64 processor with AES-NI and VAES; one
-  # without them skips more, and the number here is then to be set for it.
+  # tests that need Linux. 21 is an x86-64 processor with AES-NI; one
+  # without it skips more, and the number here is then to be set for it.
   run_tests security 239 21
 fi
 
