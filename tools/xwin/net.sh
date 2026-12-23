@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-3.0-only
 #
-# Cross-compiles net and http-server, and the seven libraries under them, for
-# win64 with their own Makefiles; builds all of the two libraries' examples and
-# test programs; and runs both under wine, with controls that must fail.
+# Cross-compiles net, certificate-fetch and http-server, and the seven libraries
+# under them, for win64 with their own Makefiles; builds all of the three
+# libraries' examples and test programs; and runs them under wine, with controls that must fail.
 #
 #   suite/tools/xwin/net.sh [scratch-dir]            (default /tmp/xwin-net; podman on the host)
 #   M1_IN_IMAGE=1 suite/tools/xwin/net.sh /w         inside Containerfile.wine's image
 #
-# The nine libraries (cutil, security, unicode, certificate, tls, compress,
-# http, net, http-server) are taken as COMMITTED (git archive HEAD), not as the
+# The ten libraries (cutil, security, unicode, certificate, tls, compress,
+# http, net, certificate-fetch, http-server) are taken as COMMITTED (git archive HEAD), not as the
 # working trees stand. A tree without its .git, which is how a checkout may be
 # handed to another machine, is taken as it is, and the output says so.
 #
@@ -34,7 +34,7 @@ else
 fi
 
 mkdir -p "$W/logs" || exit 2
-for lib in cutil security unicode certificate tls compress http net http-server; do
+for lib in cutil security unicode certificate tls compress http net certificate-fetch http-server; do
   from=$ROOT/libs/$lib
   rm -rf "${W:?}/$lib" && mkdir -p "$W/$lib" || exit 2
   if [ -e "$from/.git" ]; then

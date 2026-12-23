@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: LGPL-3.0-only
 #
-# net's and http-server's whole test suites and fuzz corpora, for a foreign
-# target under qemu-user.
+# The whole test suites and fuzz corpora of net, certificate-fetch and
+# http-server, for a foreign target under qemu-user.
 #
 #   net.sh i686        32-bit x86, little-endian (32-bit size_t)
 #   net.sh s390x       64-bit, BIG-endian
@@ -20,10 +20,10 @@
 #
 # What it does, per target: proves the compiler makes a foreign binary of the
 # right word size and byte order, and that the binary does not run without
-# qemu; builds the nine libraries (cutil, security, unicode, certificate, tls,
-# compress, http, net, http-server) with their own Makefiles into a prefix in
+# qemu; builds the ten libraries (cutil, security, unicode, certificate, tls,
+# compress, http, net, certificate-fetch, http-server) with their own Makefiles into a prefix in
 # the scratch directory; builds every test program, example and fuzz replayer
-# of net and http-server; runs every test program under qemu, and every fuzz
+# of the last three; runs every test program under qemu, and every fuzz
 # corpus through its harness; and then plants defects, each of which must fail
 # the test named for it. On a big-endian or a 32-bit target they are ones that
 # a 64-bit little-endian machine cannot see: a host-order read and a value cut
@@ -86,7 +86,9 @@ S="${SCRATCH:-/scratch}/net-$ARCH"
 P="$S/prefix"
 SRC="$S/src"
 APPS=build/linux/release/apps
-STACK="cutil security unicode certificate tls compress http net http-server"
+STACK="cutil security unicode certificate tls compress http net certificate-fetch http-server"
+# The ones whose tests and fuzz corpora are run.
+TESTED="net certificate-fetch http-server"
 mkdir -p "$P" "$SRC" "$S/shim" "$S/logs"
 
 fail() { printf '\nnet.sh %s: FAIL: %s\n' "$ARCH" "$*" >&2; exit 1; }
@@ -161,12 +163,12 @@ for lib in $STACK; do
 done
 n=0
 for so in "$P"/lib/ghoti.io/*.so.*.*.*; do elf_ok "$so" || fail "$so is not a $ARCH object"; n=$((n + 1)); done
-[ "$n" -eq 9 ] || fail "the prefix holds $n libraries, not the nine of the stack"
+[ "$n" -eq 10 ] || fail "the prefix holds $n libraries, not the ten of the stack"
 echo "  $n installed libraries, each a $ARCH object"
 
 heading "Building the test programs, examples and fuzz replayers"
 declare -A TESTS REPLAYS
-for lib in net http-server; do
+for lib in $TESTED; do
   all=$(names $lib TEST_NAMES); REPLAYS[$lib]=$(names $lib FUZZ_REPLAYS)
   [ -n "$all" ] && [ -n "${REPLAYS[$lib]}" ] || fail "$lib's Makefile names no test programs or no fuzz replayers"
   sel=$all; [ -n "$FILTER" ] && sel=$(tr ' ' '\n' <<<"$all" | grep -E "$FILTER" | tr '\n' ' ')
@@ -200,24 +202,25 @@ LEFT_OUT="DialLoop.AConnectionWithNoMemoryForItsBuffersIsNotHandedOver
 Inherited.AProgramStartedByExecServesWhatItInherits
 TlsEndpoint.OldContextsServeThroughAPoisoningAllocator"
 
-# Ran and skipped, per target and library. A test added to either library
+# Ran and skipped, per target and library. A test added to any of them
 # changes its lines here; one that starts to skip has to say why in its own text
 # first. The skips are what needs a fiber, which cutil has on arm64 only of
 # these, and one or two of net's that need a 64-bit size_t or no fibers.
 pinned() {
   case "$ARCH/$1" in
-    i686/net | powerpc/net) echo "699 23" ;;
-    s390x/net | powerpc64/net | sparc64/net) echo "699 22" ;;
-    aarch64/net) echo "699 5" ;;
-    aarch64/http-server) echo "1698 0" ;;
-    */http-server) echo "1648 52" ;;
+    i686/net | powerpc/net) echo "726 23" ;;
+    s390x/net | powerpc64/net | sparc64/net) echo "726 22" ;;
+    aarch64/net) echo "726 5" ;;
+    */certificate-fetch) echo "182 0" ;;
+    aarch64/http-server) echo "1525 0" ;;
+    */http-server) echo "1475 52" ;;
     *) echo "none" ;;
   esac
 }
 
 fails=()
 if [[ "$PARTS" == *" tests "* ]]; then
-  for lib in net http-server; do
+  for lib in $TESTED; do
     heading "Running $lib's tests"
     d="$S/logs/$lib"; rm -rf "$d"; mkdir -p "$d"
     if [ $lib = net ]; then
@@ -257,7 +260,7 @@ fi
 
 if [[ "$PARTS" == *" fuzz "* ]]; then
   heading "Replaying the fuzz corpora"
-  for lib in net http-server; do
+  for lib in $TESTED; do
     d="$S/logs/$lib-fuzz"; rm -rf "$d"; mkdir -p "$d"
     for r in ${REPLAYS[$lib]}; do
       name=$(basename "$r"); name=${name#replay_}

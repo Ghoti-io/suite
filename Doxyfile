@@ -173,6 +173,11 @@ INPUT                  = suite/suite.md \
                          libs/net/documentation \
                          libs/net/examples \
                          libs/net/CONTRIBUTING.md \
+                         libs/certificate-fetch/include \
+                         libs/certificate-fetch/src \
+                         libs/certificate-fetch/documentation \
+                         libs/certificate-fetch/examples \
+                         libs/certificate-fetch/CONTRIBUTING.md \
                          libs/dns/include \
                          libs/dns/src \
                          libs/dns/documentation \
