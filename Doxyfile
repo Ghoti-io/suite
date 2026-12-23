@@ -85,6 +85,11 @@ INPUT                  = suite/suite.md \
                          libs/markup/documentation \
                          libs/markup/examples \
                          libs/markup/CONTRIBUTING.md \
+                         libs/pdf/include \
+                         libs/pdf/src \
+                         libs/pdf/documentation \
+                         libs/pdf/examples \
+                         libs/pdf/CONTRIBUTING.md \
                          libs/color/include \
                          libs/color/src \
                          libs/color/documentation \

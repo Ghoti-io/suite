@@ -21,6 +21,7 @@ regex      https://github.com/Ghoti-io/regex.git      master cutil,unicode,?text
 color      https://github.com/Ghoti-io/color.git      master cutil,security,math
 text       https://github.com/Ghoti-io/text.git       master cutil,chron,unicode,regex
 markup     https://github.com/Ghoti-io/markup.git     master cutil,security,unicode,math,text,?color
+pdf        https://github.com/Ghoti-io/pdf.git        master cutil,security,certificate,unicode,chron,compress,math,markup
 image      https://github.com/Ghoti-io/image.git      master cutil,compress,math,color
 shape-geometry https://github.com/Ghoti-io/shape-geometry.git master cutil,math
 shape-scene https://github.com/Ghoti-io/shape-scene.git master cutil,color,math,image,shape-geometry
