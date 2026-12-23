@@ -253,6 +253,7 @@ INPUT                  = suite/suite.md \
                          libs/defiant-test/CONTRIBUTING.md \
                          libs/defiant-web/include \
                          libs/defiant-web/src \
+                         libs/defiant-web/documentation \
                          libs/defiant-web/CONTRIBUTING.md \
                          libs/cjelly/include \
                          libs/cjelly/src \
