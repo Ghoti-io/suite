@@ -209,8 +209,8 @@ pinned() {
     i686/net | powerpc/net) echo "675 21" ;;
     s390x/net | powerpc64/net | sparc64/net) echo "675 20" ;;
     aarch64/net) echo "675 3" ;;
-    aarch64/http-server) echo "1689 0" ;;
-    */http-server) echo "1639 52" ;;
+    aarch64/http-server) echo "1691 0" ;;
+    */http-server) echo "1641 52" ;;
     *) echo "none" ;;
   esac
 }

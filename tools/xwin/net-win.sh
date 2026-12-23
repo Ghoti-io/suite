@@ -92,7 +92,7 @@ export -f one; export NET_XWIN_TIMEOUT=${NET_XWIN_TIMEOUT:-600}
 pinned() {             # $1 = library
   case $1 in
     net) echo "666 22" ;;
-    http-server) echo "1689 9" ;;
+    http-server) echo "1691 9" ;;
   esac
 }
 run_tests() {          # $1 = library
