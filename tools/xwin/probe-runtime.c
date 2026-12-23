@@ -113,9 +113,10 @@ static void part_b(void) {
   CHECK(pthread_mutex_init(&m, NULL) == 0);
   CHECK(pthread_condattr_init(&a) == 0);
   /* winpthreads accepts only CLOCK_REALTIME for a condition. This is the fact
-   * src/b/cond_clock_internal.h is built on; if a newer winpthreads accepts
-   * CLOCK_MONOTONIC the library is still right (it uses the system clock
-   * there) and this line changes but nothing fails. */
+   * src/b/cond_clock.c is built on; if a newer winpthreads accepts
+   * CLOCK_MONOTONIC the library is still right (it sleeps for a length there,
+   * and no clock of the condition's is read) and this line changes but nothing
+   * fails. */
   int mono = pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
   printf("  pthread_condattr_setclock(CLOCK_MONOTONIC) = %d (EINVAL=%d)\n", mono, EINVAL);
   CHECK(pthread_condattr_setclock(&a, CLOCK_REALTIME) == 0);

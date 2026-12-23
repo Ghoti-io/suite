@@ -44,14 +44,13 @@ if [ -z "${CONTROLS_ONLY:-}" ]; then
 # ---- clock ---------------------------------------------------------------
 cp -a /w/runtime-core $C/runtime-core && cd $C/runtime-core || exit 2
 python3 - <<'E'
-p = 'src/b/cond_clock_internal.h'
+p = 'src/b/cond_clock.c'
 s = open(p).read()
-a = s.replace('#ifdef _WIN32\n#define GRCORE_COND_CLOCK CLOCK_REALTIME', '#if 0\n#define GRCORE_COND_CLOCK CLOCK_REALTIME')
-b = a.replace('#ifndef _WIN32\n  rc =', '#if 1\n  rc =')
-assert a != s and b != a, 'the clock control matched nothing'
-open(p, 'w').write(b)
+t = s.replace('#ifndef _WIN32\n  rc = pthread_condattr_setclock', '#if 1\n  rc = pthread_condattr_setclock')
+assert t != s, 'the clock control matched nothing'
+open(p, 'w').write(t)
 E
-touch src/b/cond_clock_internal.h
+touch src/b/cond_clock.c
 make -j4 build/win64/release/apps/testRequest.exe build/win64/release/apps/testProfile.exe PREFIX=$P > $C/clock.build.log 2>&1 \
   || { echo "CONTROL clock: the planted build did not build"; bad=1; }
 r=0
