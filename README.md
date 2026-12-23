@@ -106,18 +106,33 @@ Uninstall runs on the host.  It does not build or start the image.  It walks the
 ./install.sh uninstall --global
 ```
 
-### Referencing The Libraries
+## Use A Library In Your Program
 
-If you are trying to compile your own program, you will have to tell the compiler/linker where these libraries are.  We use `pkg-config` for this, and the `.pc` files were installed as part of the install process above.
+The compiler has to be told where the libraries are, and `pkg-config` does that for you.  Each library's package is named `ghoti.io-<library>-0`: `ghoti.io-cutil-0`, `ghoti.io-text-0`, and so on.  The one exception is `ctang`, which is `ghoti.io-tang-0`.  The `0` is the library's major version.
 
-If you install globally, then the package config files are installed in the proper place for a Debian system.  If you installed locally, you will need to set an environmental variable so that package config knows where to look for your files.  For example, after a `.local` install:
+You only name the libraries that your program uses directly.
+
+### After A Global Install
+
+Nothing needs to be set up:
 
 ```bash
-export PKG_CONFIG_PATH="$PWD/../.local/share/pkgconfig"
-cc your_program.c $(pkg-config --cflags --libs ghoti.io-tang-0)
+cc -o my_program my_program.c $(pkg-config --cflags --libs ghoti.io-cutil-0)
+./my_program
 ```
 
-Of course, this example assumes that you are in a directory that is a sibling to `.local`.
+### After A Local Install
+
+The libraries are in `.local/`, where the system does not look on its own.  `pkg-config` has to be told where to find them, and so does your program, or it will compile and then stop with `cannot open shared object file` when you run it.  Change the first line to wherever your `.local/` is:
+
+```bash
+GHOTI="$HOME/ghoti.io/.local"
+export PKG_CONFIG_PATH="$GHOTI/share/pkgconfig"
+cc -o my_program my_program.c $(pkg-config --cflags --libs ghoti.io-cutil-0) -Wl,-rpath,"$GHOTI/lib/ghoti.io"
+./my_program
+```
+
+The `-Wl,-rpath` part records the location of the libraries inside your program.
 
 ## Manual
 
