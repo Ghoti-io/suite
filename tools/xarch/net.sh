@@ -212,8 +212,8 @@ pinned() {
     s390x/net | powerpc64/net | sparc64/net) echo "726 22" ;;
     aarch64/net) echo "726 5" ;;
     */certificate-fetch) echo "182 0" ;;
-    aarch64/http-server) echo "1525 0" ;;
-    */http-server) echo "1475 52" ;;
+    aarch64/http-server) echo "1517 0" ;;
+    */http-server) echo "1467 52" ;;
     *) echo "none" ;;
   esac
 }

@@ -3,23 +3,10 @@
 # Fail if two generated-table pins name different versions of the Unicode
 # Character Database.
 #
-# Three libraries here generate tables from the UCD, and until they are
-# consolidated onto `unicode` each has its own pin - four files, because `text`
-# pins the UCD and the IDNA mapping table separately. Nothing checks that they
-# agree, and a disagreement is the kind of defect that produces two answers for
-# one question: `text` normalising with one version's composition exclusions
-# while `regex` matches `\p{...}` from another's, in one process, with no error
-# anywhere. Two pins inside one library do it just as well.
-#
-# They agree today by coincidence - all four read 17.0.0 - which is exactly
-# when a check is worth adding, because the coincidence is what a reviewer
-# would otherwise rely on.
-#
-# After libs/unicode/documentation/design.md's phases D and E, `text` and
-# `regex` have no pin of their own and this check is trivially true over one
-# file. That is the point of it: it goes from "the three agree" to "there is
-# one", and the day it stops finding three files is the day the consolidation
-# finished.
+# `unicode` holds the tables generated from the UCD. Another library that reads
+# the UCD, to generate a table or to make the questions of an oracle, has a pin of
+# its own, as `text` does for its normalization oracle. A disagreement produces
+# two answers for one question, in one process, with no error anywhere.
 #
 # Usage: suite/tools/check-ucd-pins.sh
 #
@@ -37,14 +24,10 @@ first_file=""
 # Every pin, wherever a library keeps it. Found rather than listed: a library
 # that grows one should be checked without this script being edited.
 #
-# `*_VERSION` rather than `UCD_VERSION`, because the first version of this
-# script matched the exact name and `text` keeps two pins side by side in
-# tools/idna/: UCD_VERSION and IDNA_MAPPING_VERSION. IdnaMappingTable.txt is
-# published per Unicode version, so the two have to name the same one - and
-# while they did not, from this script's f9932de until 2026-09-26, it printed
-# "3 Unicode pins, all 17.0.0" over a tree where one library read 17.0.0 for
-# its properties and 16.0.0 for its IDNA mapping. Green over exactly the state
-# it exists to refuse, because the population was named by a filename.
+# `*_VERSION` rather than `UCD_VERSION`: a file published with each Unicode version
+# can have a pin under another name, as the IDNA mapping table once did. While
+# this script matched the exact name, it passed over a tree where that pin was a
+# version behind.
 pins=$(find "$root/libs" -name '*_VERSION' -not -path '*/third_party/*' | sort)
 
 if [ -z "$pins" ]; then
