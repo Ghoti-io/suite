@@ -281,26 +281,28 @@ answer "does the suite pass there" for AArch64, for the libraries it names.
 
 ## Fibers: `fiber.sh` (cutil, Defiant milestone 1 story 1)
 
-Builds cutil's `fiber.c` for aarch64 with the library's own flags and `-Werror`,
-builds the plain-C harness `fiber-check.c` against it, and runs the harness
-under `qemu-aarch64`: the switch, the callee-saved registers, FPCR isolation,
-the guard page and the thread pin. The same harness is built for the host as
-the control. Then it plants each defect (`GCU_FIBER_PLANT_NO_FPCR` on aarch64,
-`NO_MXCSR` and `NO_X87CW` on the host) and requires the harness to fail, and
-finally builds `fiber.c` for every target in the matrix that has no switch
-routine and runs `fiber-unsupported.c` to see that it links and refuses.
+Builds cutil's `fiber.c` for every foreign target with the library's own flags
+and `-Werror`, builds the plain-C harness `fiber-check.c` against it, and runs
+the harness under qemu-user: the switch, the callee-saved registers, the
+floating-point control state, the guard page and the thread pin. The same
+harness is built for the host as the control. Then it plants each defect
+(`GCU_FIBER_PLANT_*`) and requires the harness to fail at the named check; on
+sparc64 the unflushed register windows are a crash instead. In
+`ghoti-xarch-net`, which has a C++ compiler and GoogleTest for each target, it
+also runs cutil's `test-fiber.cpp`, less two tests that fail for qemu's own
+reasons. Last, it forces the arm with no switch routine and sees that it
+builds, links and refuses.
 
 ```bash
-podman run --rm -v "$PWD:/work:ro,z" ghoti-xarch:sid-gcc16 bash /work/suite/tools/xarch/fiber.sh
+podman run --rm -v "$PWD:/work:ro,z" ghoti-xarch-net:sid-gcc16-gtest bash /work/suite/tools/xarch/fiber.sh
 ```
 
 It reads the ELF header of the aarch64 binary and requires that it does not
 run natively, as `jit-arm64.sh` does.
 
-What it cannot show: the sanitizers do not run under qemu-user, so arm64 has no
-sanitizer gate (the x86-64 gates in cutil's `make check-fiber-defects` carry
-that); qemu-user is not arm64 hardware, so FPCR is qemu's; and this image has
-no C++ cross compiler, so the harness is C and not `test-fiber.cpp`.
+What it cannot show: the sanitizers do not run under qemu-user, so these
+targets have no sanitizer gate (the x86-64 gates in cutil's
+`make check-fiber-defects` carry that), and qemu-user is not the processor.
 
 ## Event loop and sockets: `loop.sh` (cutil, Defiant milestone 1 story 2)
 
@@ -653,7 +655,8 @@ failure; a gate run leaves them unset.
   defiant-test's cross-tenant test asserted a fiber that cannot be made (and
   the scheduler tests left schedulers running, so `testMatrix` never exited);
   they now skip there after seeing the refusal, and `defiant-web`, whose
-  server runs on fibers, has its tests built and not run;
+  server runs on fibers, had its tests built and not run (cutil has since
+  gained fibers on all four);
 - two seeded sweeps (`defiant-storage-sql`'s agreement sweep, with its copies
   in `-sqlite` and `-postgres`, and core's condition sweep) drew random values
   as arguments of one call, whose order GCC chooses per target: the
@@ -911,8 +914,7 @@ certificate, tls, compress, http, net, certificate-fetch, http-server and
 http-client) for ARCH with their own Makefiles, and runs every test program and
 every fuzz corpus of the last four under qemu-user. ARCH is i686, s390x, powerpc, powerpc64, sparc64 or aarch64, and
 `all` is each in turn. The numbers that ran and skipped are pinned per target
-in the script. cutil has fibers on x86-64 and arm64 only, so elsewhere the
-tests that need one skip, and say so. Three tests of net's that start the test
+in the script. Three tests of net's that start the test
 program again with `execv` are left out by name: the kernel does not run a
 foreign binary without qemu.
 

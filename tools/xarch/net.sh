@@ -205,20 +205,18 @@ TlsEndpoint.OldContextsServeThroughAPoisoningAllocator"
 
 # Ran and skipped, per target and library. A test added to any of them
 # changes its lines here; one that starts to skip has to say why in its own text
-# first. The skips are what needs a fiber, which cutil has on arm64 only of
-# these, and one or two of net's that need a 64-bit size_t or no fibers.
+# first. The skips are net's: one that wants a target without fibers, the ones
+# that want SO_BUF_LOCK, which qemu does not give, and one that needs a 64-bit
+# size_t.
 pinned() {
   case "$ARCH/$1" in
-    i686/net | powerpc/net) echo "801 23" ;;
-    s390x/net | powerpc64/net) echo "801 22" ;;
-    # qemu-sparc64 has no SO_BUF_LOCK, so two more of net's skip there.
-    sparc64/net) echo "801 24" ;;
-    aarch64/net) echo "801 5" ;;
+    i686/net | powerpc/net) echo "801 6" ;;
+    s390x/net | powerpc64/net | aarch64/net) echo "801 5" ;;
+    # qemu-sparc64 has no SO_BUF_LOCK for two more of net's tests.
+    sparc64/net) echo "801 7" ;;
     */certificate-fetch) echo "184 0" ;;
-    aarch64/http-server) echo "1405 0" ;;
-    */http-server) echo "1355 52" ;;
-    aarch64/http-client) echo "552 0" ;;
-    */http-client) echo "546 1" ;;
+    */http-server) echo "1405 0" ;;
+    */http-client) echo "552 0" ;;
     *) echo "none" ;;
   esac
 }
