@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: LGPL-3.0-only
 #
-# The whole test suites and fuzz corpora of net, certificate-fetch and
-# http-server, for a foreign target under qemu-user.
+# The whole test suites and fuzz corpora of net, certificate-fetch,
+# http-server and http-client, for a foreign target under qemu-user.
 #
 #   net.sh i686        32-bit x86, little-endian (32-bit size_t)
 #   net.sh s390x       64-bit, BIG-endian
@@ -20,10 +20,10 @@
 #
 # What it does, per target: proves the compiler makes a foreign binary of the
 # right word size and byte order, and that the binary does not run without
-# qemu; builds the ten libraries (cutil, security, unicode, certificate, tls,
-# compress, http, net, certificate-fetch, http-server) with their own Makefiles into a prefix in
-# the scratch directory; builds every test program, example and fuzz replayer
-# of the last three; runs every test program under qemu, and every fuzz
+# qemu; builds the twelve libraries (cutil, security, unicode, chron,
+# certificate, tls, compress, http, net, certificate-fetch, http-server,
+# http-client) with their own Makefiles into a prefix in the scratch directory;
+# builds every test program, example and fuzz replayer of the last four; runs every test program under qemu, and every fuzz
 # corpus through its harness; and then plants defects, each of which must fail
 # the test named for it. On a big-endian or a 32-bit target they are ones that
 # a 64-bit little-endian machine cannot see: a host-order read and a value cut
@@ -42,9 +42,10 @@
 # with execv. The kernel is asked to run a foreign binary there, and it does
 # not without qemu, which is what the machinery check has just required.
 #
-# The clock: http-server's tests get GHSRV_TEST_SLOW=10 (NET_XARCH_SLOW), by
-# which a test that measures real time multiplies its times, since a TLS
-# handshake takes a good part of a second under qemu.
+# The clock: the tests are told they are emulated (GNIO_TEST_SLOW,
+# GHSRV_TEST_SLOW and GHCLI_TEST_SLOW, NET_XARCH_SLOW, 10), by which a test
+# that measures real time multiplies its times or expects less of the speed,
+# since a TLS handshake takes a good part of a second under qemu.
 #
 # What it does not show: qemu-user runs a foreign processor's instructions on
 # this machine's kernel. The system calls, the sockets and the memory order
@@ -86,9 +87,9 @@ S="${SCRATCH:-/scratch}/net-$ARCH"
 P="$S/prefix"
 SRC="$S/src"
 APPS=build/linux/release/apps
-STACK="cutil security unicode certificate tls compress http net certificate-fetch http-server"
+STACK="cutil security unicode chron certificate tls compress http net certificate-fetch http-server http-client"
 # The ones whose tests and fuzz corpora are run.
-TESTED="net certificate-fetch http-server"
+TESTED="net certificate-fetch http-server http-client"
 mkdir -p "$P" "$SRC" "$S/shim" "$S/logs"
 
 fail() { printf '\nnet.sh %s: FAIL: %s\n' "$ARCH" "$*" >&2; exit 1; }
@@ -163,7 +164,7 @@ for lib in $STACK; do
 done
 n=0
 for so in "$P"/lib/ghoti.io/*.so.*.*.*; do elf_ok "$so" || fail "$so is not a $ARCH object"; n=$((n + 1)); done
-[ "$n" -eq 10 ] || fail "the prefix holds $n libraries, not the ten of the stack"
+[ "$n" -eq 12 ] || fail "the prefix holds $n libraries, not the twelve of the stack"
 echo "  $n installed libraries, each a $ARCH object"
 
 heading "Building the test programs, examples and fuzz replayers"
@@ -189,7 +190,7 @@ one() {
   local lib="$1" log="$2" at rc; shift 2
   cd "$SRC/$lib" || return 1
   at=$(date +%s)
-  GHSRV_TEST_SLOW="$SLOW" timeout -k 10 "$TMO" "$QEMU" -L "$SYSROOT" -E LD_LIBRARY_PATH="$P/lib/ghoti.io" "$@" > "$log" 2>&1
+  GNIO_TEST_SLOW="$SLOW" GHSRV_TEST_SLOW="$SLOW" GHCLI_TEST_SLOW="$SLOW" timeout -k 10 "$TMO" "$QEMU" -L "$SYSROOT" -E LD_LIBRARY_PATH="$P/lib/ghoti.io" "$@" > "$log" 2>&1
   rc=$?
   echo "$rc $(($(date +%s) - at))" > "$log.rc"
   echo "    $(basename "$log") ended: exit $rc" # as they end, to see where a slow run is
@@ -208,12 +209,16 @@ TlsEndpoint.OldContextsServeThroughAPoisoningAllocator"
 # these, and one or two of net's that need a 64-bit size_t or no fibers.
 pinned() {
   case "$ARCH/$1" in
-    i686/net | powerpc/net) echo "726 23" ;;
-    s390x/net | powerpc64/net | sparc64/net) echo "726 22" ;;
-    aarch64/net) echo "726 5" ;;
-    */certificate-fetch) echo "182 0" ;;
-    aarch64/http-server) echo "1517 0" ;;
-    */http-server) echo "1467 52" ;;
+    i686/net | powerpc/net) echo "801 23" ;;
+    s390x/net | powerpc64/net) echo "801 22" ;;
+    # qemu-sparc64 has no SO_BUF_LOCK, so two more of net's skip there.
+    sparc64/net) echo "801 24" ;;
+    aarch64/net) echo "801 5" ;;
+    */certificate-fetch) echo "184 0" ;;
+    aarch64/http-server) echo "1405 0" ;;
+    */http-server) echo "1355 52" ;;
+    aarch64/http-client) echo "552 0" ;;
+    */http-client) echo "546 1" ;;
     *) echo "none" ;;
   esac
 }

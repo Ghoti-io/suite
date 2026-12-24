@@ -904,12 +904,12 @@ powerpc.
 This is the probe, not security's `make test` (gtest is not in the image), and
 qemu-user is not hardware.
 
-## net, certificate-fetch and http-server: `net.sh` and `Containerfile.net`
+## net, certificate-fetch, http-server and http-client: `net.sh` and `Containerfile.net`
 
-`net.sh ARCH` builds ten libraries (cutil, security, unicode, certificate,
-tls, compress, http, net, certificate-fetch and http-server) for ARCH with their
-own Makefiles, and runs every test program and every fuzz corpus of the last
-three under qemu-user. ARCH is i686, s390x, powerpc, powerpc64, sparc64 or aarch64, and
+`net.sh ARCH` builds twelve libraries (cutil, security, unicode, chron,
+certificate, tls, compress, http, net, certificate-fetch, http-server and
+http-client) for ARCH with their own Makefiles, and runs every test program and
+every fuzz corpus of the last four under qemu-user. ARCH is i686, s390x, powerpc, powerpc64, sparc64 or aarch64, and
 `all` is each in turn. The numbers that ran and skipped are pinned per target
 in the script. cutil has fibers on x86-64 and arm64 only, so elsewhere the
 tests that need one skip, and say so. Three tests of net's that start the test

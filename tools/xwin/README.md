@@ -482,15 +482,15 @@ own `make test` runs, layout's corpus included: the win64 build answers it and
 the answers are scored against the browsers' recordings. The checkout must hold
 what the two libraries' `tools/*/fetch.sh` put in `third_party/`.
 
-## net and http-server: `net.sh`
+## net, certificate-fetch, http-server and http-client: `net.sh`
 
-`net.sh [scratch-dir]` stages nine libraries as committed (cutil, security,
-unicode, certificate, tls, compress, http, net and http-server), builds them
-for win64 with their own Makefiles in `Containerfile.wine`'s image, builds all
-of net's and http-server's examples and test programs, and runs both libraries'
-tests under wine. The numbers that ran and skipped are pinned in
-`net-win.sh`; every skip is printed with its reason, and a test that the
-sources name and the build left out fails the run.
+`net.sh [scratch-dir]` stages twelve libraries as committed (cutil, security,
+unicode, chron, certificate, tls, compress, http, net, certificate-fetch,
+http-server and http-client), builds them for win64 with their own Makefiles in
+`Containerfile.wine`'s image, builds all of the examples and test programs of
+the last four, and runs their tests under wine. The numbers that ran and skipped
+are pinned in `net-win.sh`; every skip is printed with its reason, and a test
+that the sources name and the build left out fails the run.
 
 It then starts each example server on a console (`net-console.c`), makes one
 request to it, and stops it: `toyline` by the end of its input, `echo_server`

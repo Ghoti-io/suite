@@ -5,10 +5,10 @@
 # first), with the scratch tree at /w. See net.sh.
 #
 # What a green run means:
-#  1. The ten libraries, all the examples of net, certificate-fetch and
-#     http-server and all of their test programs compile and link for win64 with their own Makefiles
-#     and -Werror, and the three DLLs export what __declspec(dllexport) names.
-#  2. Every test program of the three ran under wine and passed. The numbers that
+#  1. The twelve libraries, all the examples of net, certificate-fetch,
+#     http-server and http-client and all of their test programs compile and link for win64 with their own Makefiles
+#     and -Werror, and the four DLLs export what __declspec(dllexport) names.
+#  2. Every test program of the four ran under wine and passed. The numbers that
 #     ran and skipped are the pinned ones, each skip is listed with its reason,
 #     and no test the sources name is missing but the two kinds named below.
 #  3. The version examples ran. toyline, echo_server and fit_server each
@@ -59,8 +59,8 @@ build() {              # $1 = library
 names() {              # $1 = library, $2 = make variable
   echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -C /w/$1 -f Makefile -f - PREFIX=$P print-$2 2>/dev/null
 }
-for l in cutil security unicode certificate tls compress http net certificate-fetch http-server; do build $l; done
-for l in net certificate-fetch http-server; do
+for l in cutil security unicode chron certificate tls compress http net certificate-fetch http-server http-client; do build $l; done
+for l in net certificate-fetch http-server http-client; do
   t=$(names $l TEST_EXECUTABLES); [ -n "$t" ] || die "$l's Makefile names no test programs"
   ( cd /w/$l && make -k -j$J PREFIX=$P $t examples ) > /w/logs/$l.tests.build.log 2>&1 \
     || { errors /w/logs/$l.tests.build.log 150; bad+=("$l's tests or examples did not build"); }
@@ -82,6 +82,7 @@ dll() {                # $1 = library, $2 = its functions' prefix, $3 = the leas
 dll net ghotiio_net_0_gnio_ 50
 dll certificate-fetch ghotiio_certificate_fetch_0_gcfetch_ 10
 dll http-server ghotiio_http_server_0_ghsrv_ 50
+dll http-client ghotiio_http_client_0_ghcli_ 50
 
 one() {                # $1 = library, $2 = program, $3 = log; the status is left in $3.rc
   cd /w/$1 || return 1
@@ -92,9 +93,10 @@ export -f one; export NET_XWIN_TIMEOUT=${NET_XWIN_TIMEOUT:-600}
 # that starts to skip has to say why in its own text first.
 pinned() {             # $1 = library
   case $1 in
-    net) echo "717 24" ;;
-    certificate-fetch) echo "182 0" ;;
-    http-server) echo "1517 12" ;;
+    net) echo "792 24" ;;
+    certificate-fetch) echo "184 0" ;;
+    http-server) echo "1405 12" ;;
+    http-client) echo "552 1" ;;
   esac
 }
 run_tests() {          # $1 = library
@@ -137,7 +139,7 @@ sys.exit(1 if left or not named else 0)
 PY
 }
 if [[ "$PARTS" == *" tests "* ]]; then
-  for l in net certificate-fetch http-server; do echo; echo "=== $l's tests, under wine"; run_tests $l; done
+  for l in net certificate-fetch http-server http-client; do echo; echo "=== $l's tests, under wine"; run_tests $l; done
 fi
 # The examples. Each server is started on a console, answers one request and is
 # stopped as its user would stop it (net-console.c); each must exit 0.
@@ -159,7 +161,7 @@ examples() {           # $1 = net's tree, $2 = http-server's; not 0 when one of 
 if [[ "$PARTS" == *" examples "* ]]; then
   echo; echo "=== the examples, under wine"
   x86_64-w64-mingw32-gcc -std=c17 -Wall -Wextra -Werror -o /w/net-console.exe /tools/xwin/net-console.c -lws2_32 || die "net-console.c did not compile"
-  for l in net certificate-fetch http-server; do
+  for l in net certificate-fetch http-server http-client; do
     out=$(cd /w/$l && timeout 60 ./$APPS/examples/version.exe 2>&1) && [ -n "$out" ] || bad+=("$l's version example failed")
     echo "$l version: $(tr -d '\r' <<<"$out" | head -1)"
   done
