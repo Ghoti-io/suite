@@ -1,7 +1,7 @@
 /*
  * What fibers do on an architecture with no switch routine: build, link, and
- * refuse.  Built by suite/tools/xarch/fiber.sh for every target in the matrix that
- * is not x86-64 or aarch64, and run under qemu-user.  Exit status 0 only if
+ * refuse.  Built by suite/tools/xarch/fiber.sh with GCU_FIBER_FORCE_UNSUPPORTED, since
+ * every target in the matrix has a switch.  Exit status 0 only if
  * every call reports GCU_FIBER_ERR_UNSUPPORTED rather than crashing or
  * pretending.
  */

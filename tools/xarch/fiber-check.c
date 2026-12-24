@@ -17,6 +17,7 @@
 
 #include <errno.h>
 #include <fenv.h>
+#include <limits.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -28,8 +29,11 @@
 
 #include <ghoti.io/cutil/fiber.h>
 
-#if defined(__x86_64__)
+#include "fiber-regs.h"
+
+#if defined(__x86_64__) || defined(__i386__)
 #include <xmmintrin.h>
+#define GCU_CHECK_X86 1
 #endif
 
 static int failures = 0;
@@ -76,18 +80,32 @@ __attribute__((noinline)) static int double_mode(void) {
   return kBad;
 }
 
+#ifdef GCU_CHECK_X86
+__attribute__((noinline, target("sse"))) static int mxcsr_mode(void) {
+  switch (_MM_GET_ROUNDING_MODE()) {
+    case _MM_ROUND_UP: return kUp;
+    case _MM_ROUND_DOWN: return kDown;
+    case _MM_ROUND_TOWARD_ZERO: return kZero;
+    default: return kNearest;
+  }
+}
+
+static int x87_mode(void) {
+  uint16_t cw;
+  __asm__ volatile("fnstcw %0" : "=m"(cw));
+  static const int modes[4] = {kNearest, kDown, kUp, kZero};
+  return modes[(cw >> 10) & 3];
+}
+#endif
+
 static int mode_says(int expected) {
   int fe = fegetround() == fe_value(expected);
   int arith = double_mode() == expected;
-#if defined(__x86_64__)
-  int mx;
-  switch (_MM_GET_ROUNDING_MODE()) {
-    case _MM_ROUND_UP: mx = kUp; break;
-    case _MM_ROUND_DOWN: mx = kDown; break;
-    case _MM_ROUND_TOWARD_ZERO: mx = kZero; break;
-    default: mx = kNearest; break;
+#ifdef GCU_CHECK_X86
+  if (__builtin_cpu_supports("sse")) {
+    arith = arith && mxcsr_mode() == expected;
   }
-  arith = arith && mx == expected;
+  arith = arith && x87_mode() == expected;
 #endif
   return fe && arith;
 }
@@ -124,94 +142,8 @@ static void check_round_trip(void) {
 }
 
 //
-// Callee-saved registers survive a switch.  A small assembly routine loads a
-// known value into every register the ABI says a call must preserve, calls
-// through a function pointer, and reports what each held afterwards: `register`
-// and `volatile` do not put a value in a callee-saved register, so a check
-// written with them can pass while the switch drops all of them.
+// Callee-saved registers survive a switch; see cutil's test/fiber-regs.h.
 //
-// x86-64: rbx r12-r15.  arm64: x19-x28 and d8-d15 (as bit patterns).
-//
-
-#if defined(__x86_64__)
-static const int kRegCount = 5;
-__asm__(
-  ".text\n"
-  ".p2align 4\n"
-  ".globl gcu_test_regs_across\n"
-  ".hidden gcu_test_regs_across\n"
-  ".type gcu_test_regs_across, @function\n"
-  "gcu_test_regs_across:\n"
-  "  pushq %rbp\n  pushq %rbx\n  pushq %r12\n  pushq %r13\n"
-  "  pushq %r14\n  pushq %r15\n  pushq %rdx\n"
-  "  movq %rdi, %rax\n"
-  "  movq 0(%rsi), %rbx\n  movq 8(%rsi), %r12\n  movq 16(%rsi), %r13\n"
-  "  movq 24(%rsi), %r14\n  movq 32(%rsi), %r15\n"
-  "  call *%rax\n"
-  "  movq (%rsp), %rdx\n"
-  "  movq %rbx, 0(%rdx)\n  movq %r12, 8(%rdx)\n  movq %r13, 16(%rdx)\n"
-  "  movq %r14, 24(%rdx)\n  movq %r15, 32(%rdx)\n"
-  "  popq %rdx\n  popq %r15\n  popq %r14\n  popq %r13\n  popq %r12\n"
-  "  popq %rbx\n  popq %rbp\n  ret\n"
-  ".size gcu_test_regs_across, .-gcu_test_regs_across\n"
-);
-#else
-static const int kRegCount = 18;
-__asm__(
-  ".text\n"
-  ".p2align 4\n"
-  ".globl gcu_test_regs_across\n"
-  ".hidden gcu_test_regs_across\n"
-  ".type gcu_test_regs_across, %function\n"
-  "gcu_test_regs_across:\n"
-  "  stp x29, x30, [sp, #-16]!\n"
-  "  stp x19, x20, [sp, #-16]!\n  stp x21, x22, [sp, #-16]!\n"
-  "  stp x23, x24, [sp, #-16]!\n  stp x25, x26, [sp, #-16]!\n"
-  "  stp x27, x28, [sp, #-16]!\n"
-  "  stp d8, d9, [sp, #-16]!\n  stp d10, d11, [sp, #-16]!\n"
-  "  stp d12, d13, [sp, #-16]!\n  stp d14, d15, [sp, #-16]!\n"
-  "  str x2, [sp, #-16]!\n"
-  "  mov x9, x0\n  mov x10, x1\n"
-  "  ldp x19, x20, [x10, #0]\n  ldp x21, x22, [x10, #16]\n"
-  "  ldp x23, x24, [x10, #32]\n  ldp x25, x26, [x10, #48]\n"
-  "  ldp x27, x28, [x10, #64]\n"
-  "  ldp d8, d9, [x10, #80]\n  ldp d10, d11, [x10, #96]\n"
-  "  ldp d12, d13, [x10, #112]\n  ldp d14, d15, [x10, #128]\n"
-  "  blr x9\n"
-  "  ldr x2, [sp]\n"
-  "  stp x19, x20, [x2, #0]\n  stp x21, x22, [x2, #16]\n"
-  "  stp x23, x24, [x2, #32]\n  stp x25, x26, [x2, #48]\n"
-  "  stp x27, x28, [x2, #64]\n"
-  "  stp d8, d9, [x2, #80]\n  stp d10, d11, [x2, #96]\n"
-  "  stp d12, d13, [x2, #112]\n  stp d14, d15, [x2, #128]\n"
-  "  add sp, sp, #16\n"
-  "  ldp d14, d15, [sp], #16\n  ldp d12, d13, [sp], #16\n"
-  "  ldp d10, d11, [sp], #16\n  ldp d8, d9, [sp], #16\n"
-  "  ldp x27, x28, [sp], #16\n  ldp x25, x26, [sp], #16\n"
-  "  ldp x23, x24, [sp], #16\n  ldp x21, x22, [sp], #16\n"
-  "  ldp x19, x20, [sp], #16\n  ldp x29, x30, [sp], #16\n"
-  "  ret\n"
-  ".size gcu_test_regs_across, .-gcu_test_regs_across\n"
-);
-#endif
-
-
-void gcu_test_regs_across(void (*fn)(void), const uint64_t * in,
-  uint64_t * out);
-
-static void reg_pattern(uint64_t seed, uint64_t * v) {
-  for (int i = 0; i < kRegCount; i++) {
-    v[i] = seed * 0x0101010101010101ull + (uint64_t)(i + 1) * 0x1000193ull;
-  }
-}
-
-static int regs_changed(const uint64_t * in, const uint64_t * out) {
-  int bad = 0;
-  for (int i = 0; i < kRegCount; i++) {
-    if (in[i] != out[i]) bad++;
-  }
-  return bad;
-}
 
 static GCU_Fiber * regs_fiber;
 static int regs_changed_in_fiber;
@@ -222,10 +154,10 @@ static void yield_thunk(void) { gcu_fiber_yield(); }
 static void regs_entry(void * arg) {
   (void)arg;
   for (int i = 0; i < 100; i++) {
-    uint64_t in[18], out[18];
-    reg_pattern(0x70 + i, in);
-    gcu_test_regs_across(yield_thunk, in, out);
-    regs_changed_in_fiber += regs_changed(in, out);
+    GCU_Test_Regs in, out;
+    gcu_test_regs_fill(0x70 + i, &in);
+    gcu_test_regs_across(yield_thunk, &in, &out);
+    regs_changed_in_fiber += gcu_test_regs_changed(&in, &out);
   }
 }
 
@@ -234,10 +166,10 @@ static void check_registers_survive(void) {
     GCU_FIBER_DEFAULT_STACK_SIZE, NULL) == GCU_FIBER_OK;
   int changed_in_caller = 0;
   for (int i = 0; ok && i < 100; i++) {
-    uint64_t in[18], out[18];
-    reg_pattern(0x20 + i, in);
-    gcu_test_regs_across(switch_thunk, in, out);
-    changed_in_caller += regs_changed(in, out);
+    GCU_Test_Regs in, out;
+    gcu_test_regs_fill(0x20 + i, &in);
+    gcu_test_regs_across(switch_thunk, &in, &out);
+    changed_in_caller += gcu_test_regs_changed(&in, &out);
   }
   ok = ok && gcu_fiber_switch_to(regs_fiber) == GCU_FIBER_OK;
   ok = ok && gcu_fiber_is_finished(regs_fiber);
@@ -319,7 +251,7 @@ static void check_new_fiber_default_mode(void) {
 // Guard page.
 //
 
-static volatile long overflow_limit = 1L << 40;
+static volatile long overflow_limit = LONG_MAX;
 
 __attribute__((noinline)) static long overflow_recurse(long depth) {
   volatile char pad[512];
@@ -408,10 +340,24 @@ int main(void) {
     "aarch64",
 #elif defined(__x86_64__)
     "x86_64",
+#elif defined(__i386__)
+    "i686",
+#elif defined(__powerpc64__)
+    "powerpc64",
+#elif defined(__powerpc__)
+    "powerpc",
+#elif defined(__s390x__)
+    "s390x",
+#elif defined(__sparc__)
+    "sparc64",
 #else
     "other",
 #endif
     GCU_FIBER_SUPPORTED);
+#ifdef GCU_TEST_REGS
+  printf("fiber-check: vector registers %s\n",
+    gcu_test_regs_vectors() ? "checked" : "not part of this check");
+#endif
   if (!GCU_FIBER_SUPPORTED) {
     printf("FAIL fibers are not supported here\n");
     return 1;

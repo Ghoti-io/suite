@@ -1,39 +1,34 @@
 #!/bin/bash
 #
-# Builds cutil's fibers for aarch64 and runs the architecture checks under
-# qemu-aarch64 (story 1 of the Defiant milestone, notes/cutil/fibers.md).
+# Builds cutil's fibers for every foreign target of targets.sh and runs the
+# architecture checks under qemu-user.
 #
-# Run it in the ghoti-xarch image, from the workspace root:
+# Run it from the directory that holds libs/ and suite/, in ghoti-xarch for the C
+# checks, or in ghoti-xarch-net to run test-fiber.cpp as well:
 #
-#   podman run --rm -v "$PWD:/work:ro,z" ghoti-xarch:sid-gcc16 \
+#   podman run --rm -v "$PWD:/work:ro,z" ghoti-xarch-net:sid-gcc16-gtest \
 #     bash /work/suite/tools/xarch/fiber.sh
 #
 # What it does, in order:
 #
-#   1. Checks the machinery.  An aarch64 binary is aarch64 by its ELF header,
-#      it does NOT run on this host without qemu, and under qemu it runs.  A
-#      cross-architecture result is worthless if the "foreign" binary was
-#      quietly the host's, and that failure is silent.
-#   2. Builds fiber.c, with cutil's own flags and -Werror, and the C harness
-#      suite/tools/xarch/fiber-check.c for aarch64, and runs it under qemu-user: the
-#      switch, callee-saved registers, FPCR isolation, the guard page and the
-#      thread pin.  It builds the same pair for the host and runs that too,
-#      as the control: a harness that fails on the host fails for a reason
-#      that is not the architecture.
-#   3. Plants the defects -- the switch that does not save FPCR
-#      (GCU_FIBER_PLANT_NO_FPCR) or one callee-saved register
-#      (NO_CALLEE_SAVED) on aarch64, and MXCSR, the x87 control word or one
-#      callee-saved register on the host -- and requires the harness to FAIL
-#      at the named check while the unrelated checks still pass.  A gate that has never been seen to fail may be checking nothing.
+#   1. Checks the machinery: an aarch64 binary is aarch64 by its ELF header and
+#      does not run on this host without qemu.  A cross-architecture result is
+#      worthless if the "foreign" binary was quietly the host's.
+#   2. Builds fiber.c with cutil's flags and -Werror, and fiber-check.c, for
+#      aarch64 and for the host as the control, and runs both: the switch,
+#      callee-saved registers, floating-point control state, the guard page and
+#      the thread pin.
+#   3. Plants the defects and requires the harness to fail at the named check
+#      while the unrelated checks still pass.
+#   4. The same for i686, s390x, powerpc, powerpc64 and sparc64.
+#   5. test-fiber.cpp for each target the image has GoogleTest for.
+#   6. The arm with no switch routine, forced: it builds, links and refuses.
 #
-# What it cannot show, and does not claim: the sanitizers do not run under
-# qemu-user, so arm64 has no sanitizer gate (the x86-64 gates in
-# `make check-fiber-defects` carry that); qemu-user is not real arm64
-# hardware, so FPCR behaviour is qemu's; and the image has no C++ cross
-# compiler, so this is the C harness and not test-fiber.cpp.
+# What it cannot show: the sanitizers do not run under qemu-user, and qemu-user
+# is not the processor.
 #
-# Exit status 0 only if every build passed its checks and every planted
-# build failed them.
+# Exit status 0 only if every build passed its checks and every planted build
+# failed them.
 
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -67,7 +62,7 @@ cat > "$B/include/ghoti.io/cutil/libver_gen.h" <<'EOF'
 #endif
 EOF
 
-# cutil's flags for a library source (CONVENTIONS.md section 6), so that a
+# cutil's flags for a library source, so that a
 # warning the host compiler does not raise but this one does is a failure.
 LIBFLAGS="-pedantic-errors -Wall -Wextra -Werror -Wfatal-errors -std=c17 -O2 -g -fvisibility=hidden -DGHOTIIO_CUTIL_BUILD -I $SRC/include -I $B/include"
 
@@ -85,7 +80,7 @@ build() {
     $cc $LIBFLAGS $def -c "$SRC/src/$f.c" -o "$d/$f.o" || return 1
   done
   $cc -std=gnu17 -O2 -g -Wall -Wextra -Werror -I "$SRC/include" -I "$B/include" \
-    "$HERE/fiber-check.c" "$d"/fiber.o "$d"/allocator.o "$d"/error.o \
+    -I "$SRC/test" "$HERE/fiber-check.c" "$d"/fiber.o "$d"/allocator.o "$d"/error.o \
     -o "$d/fiber-check" -pthread -lm || return 1
 }
 
@@ -166,35 +161,103 @@ planted x86_64-no-x87cw gcc x86_64-linux-gnu "" NO_X87CW "$RND" "$RT" "$CS"
 planted x86_64-no-callee-saved gcc x86_64-linux-gnu "" NO_CALLEE_SAVED \
   "$CS" "$RT" "$RND"
 
-# The architectures with no switch routine must still build and link, which
-# is the whole of the promise to every other xarch build, and must refuse
-# cleanly when asked for a fiber.
+# The other processors: the harness must pass, and each defect must be caught
+# at the named check.
 echo
-echo "== the targets with no switch routine: build, link, refuse"
-unsupported_one() {
-  local triple=$1 cc=$2 qemu=$3 desc=$4
+echo "== the other targets under qemu"
+other_one() {
+  local triple=$1 cc=$2 qemu=$3
   case "$triple" in x86_64-linux-gnu|aarch64-linux-gnu) return ;; esac
-  if ! command -v "$cc" >/dev/null 2>&1; then
-    fail "$triple: no compiler"; return 1
-  fi
-  local d=$B/unsupported-$triple
-  mkdir -p "$d"
-  local f
-  for f in fiber allocator error; do
-    $cc $LIBFLAGS -c "$SRC/src/$f.c" -o "$d/$f.o" || { fail "$triple: $f.c does not build"; return 1; }
-  done
-  $cc -std=gnu17 -O2 -Wall -Wextra -Werror -I "$SRC/include" -I "$B/include" \
-    "$HERE/fiber-unsupported.c" "$d"/fiber.o "$d"/allocator.o "$d"/error.o \
-    -o "$d/check" || { fail "$triple: does not link"; return 1; }
-  local out
-  out=$(xarch_run "$triple" "$qemu" "$d/check" 2>&1) || { fail "$triple: $out"; return 1; }
-  printf "   %-22s %s\n" "$triple" "$out"
+  command -v "$cc" >/dev/null 2>&1 || { fail "$triple: no compiler"; return 1; }
+  local name=${triple%%-*}
+  build "$name" "$cc" || { fail "$triple: cannot build"; return 1; }
+  run "$name" "$triple" "$qemu"; local rc=$?
+  echo "-- $name"; sed 's/^/   /' "$B/$name/out.txt"
+  [ $rc -eq 0 ] || { fail "$name: $rc check(s) failed"; return 1; }
+  case "$name" in
+    i686)
+      planted $name-no-mxcsr $cc $triple $qemu NO_MXCSR "$RND" "$RT" "$CS"
+      planted $name-no-x87cw $cc $triple $qemu NO_X87CW "$RND" "$RT" "$CS" ;;
+    *)
+      planted $name-no-fpcontrol $cc $triple $qemu NO_FPCONTROL "$RND" "$RT" "$CS" ;;
+  esac
+  case "$name" in
+    sparc64)
+      # Without the window flush the program dies before it can name a check,
+      # so only the failure itself is required.
+      build sparc64-no-flush "$cc" NO_CALLEE_SAVED || { fail "sparc64: cannot build"; return 1; }
+      if run sparc64-no-flush "$triple" "$qemu"; then
+        fail "sparc64: the windows were not flushed and the harness still passed"
+      else
+        echo "   sparc64-no-flush: the harness fails (a crash, not a named check)"
+      fi ;;
+    *)
+      planted $name-no-callee-saved $cc $triple $qemu NO_CALLEE_SAVED "$CS" "$RT" "$RND" ;;
+  esac
+  case "$name" in
+    powerpc64) planted $name-no-vmx $cc $triple $qemu NO_VMX "$CS" "$RT" "$RND" ;;
+    powerpc)
+      # qemu's default 32-bit processor has no AltiVec; a G4 has.
+      QEMU_CPU=7400 run powerpc "$triple" "$qemu" || fail "powerpc with AltiVec: checks failed"
+      grep -q "vector registers checked" "$B/powerpc/out.txt" ||
+        fail "powerpc: the AltiVec arm did not run"
+      QEMU_CPU=7400 planted $name-no-vmx $cc $triple $qemu NO_VMX "$CS" "$RT" "$RND" ;;
+  esac
 }
-xarch_each unsupported_one
+xarch_each other_one
+
+# The full C++ tests, where the image has a C++ compiler and GoogleTest for the
+# target (ghoti-xarch-net).  Two tests are left out: qemu-user does not enforce
+# the address-space limit one sets, and on 32-bit targets an inaccessible region
+# of its own can adjoin the guard page the other reads.
+echo
+echo "== test-fiber.cpp, where this image can build it"
+FULL_EXPECT=23
+full_one() {
+  local triple=$1 cc=$2 qemu=$3
+  local name=${triple%%-*}
+  local gtest=/opt/$name/lib/libgtest.a
+  [ -f "$gtest" ] || { echo "   $name: not run (no GoogleTest for it here)"; return 0; }
+  local d=$B/$name
+  [ -f "$d/fiber.o" ] || build "$name" "$cc" || { fail "$name: cannot build"; return 1; }
+  ${cc%gcc}g++ -pedantic-errors -Wall -Wextra -Werror -std=c++20 -O2 -g -DGHOTIIO_CUTIL_STATIC \
+    -I "$SRC/include" -I "$B/include" -I "$SRC/test" \
+    -I /usr/src/googletest/googletest/include "$SRC/test/test-fiber.cpp" \
+    "$d"/fiber.o "$d"/allocator.o "$d"/error.o "$gtest" -o "$d/test-fiber" -pthread -lm ||
+    { fail "$name: test-fiber.cpp does not build"; return 1; }
+  xarch_run "$triple" "$qemu" "$d/test-fiber" --gtest_brief=1 \
+    '--gtest_filter=-Fiber.AFailedStackMapping*:Fiber.EveryStackHasOne*' \
+    > "$d/full.txt" 2>&1
+  local rc=$?
+  local ran=$(grep -Eo '[0-9]+ tests from .* ran' "$d/full.txt" | grep -Eo '^[0-9]+')
+  if [ $rc -ne 0 ] || [ "$ran" != $FULL_EXPECT ]; then
+    sed 's/^/   | /' "$d/full.txt"
+    fail "$name: test-fiber exited $rc having run ${ran:-no} tests, not $FULL_EXPECT"
+    return 1
+  fi
+  echo "   $name: $ran tests run, $(grep -Eo '\[  PASSED  \] [0-9]+' "$d/full.txt" | grep -Eo '[0-9]+$') passed"
+}
+xarch_each full_one
+
+# The arm that refuses still has to build, link and refuse.  Every target here
+# has a switch now, so it is forced.
+echo
+echo "== the arm with no switch routine, forced: build, link, refuse"
+d=$B/unsupported; mkdir -p "$d"
+for f in fiber allocator error; do
+  gcc $LIBFLAGS -DGCU_FIBER_FORCE_UNSUPPORTED -c "$SRC/src/$f.c" -o "$d/$f.o" ||
+    fail "forced unsupported: $f.c does not build"
+done
+gcc -std=gnu17 -O2 -Wall -Wextra -Werror -DGCU_FIBER_FORCE_UNSUPPORTED \
+  -I "$SRC/include" -I "$B/include" "$HERE/fiber-unsupported.c" \
+  "$d"/fiber.o "$d"/allocator.o "$d"/error.o -o "$d/check" ||
+  fail "forced unsupported: does not link"
+out=$("$d/check" 2>&1) || fail "forced unsupported: $out"
+echo "   $out"
 
 echo
 if [ $status -eq 0 ]; then
-  echo "fiber.sh: PASS - aarch64 passes, each planted defect is caught, the other targets refuse"
+  echo "fiber.sh: PASS - every target passes, each planted defect is caught, the forced refusal refuses"
 else
   echo "fiber.sh: FAIL"
 fi
