@@ -113,5 +113,7 @@ security testAes_gcm EveryImpl/AesGcmOnEveryImpl.CommittedFileMatchesEncryptAndD
 security testAes_gcm EveryImpl/AesGcmOnEveryImpl.AShortTagMatchesAndAWrongTagWipes/arm64_ce the Arm AES instructions are not on an x86-64 build
 security testEc_stack EcStack.NoSecretIsLeftOnTheStack needs a pthread stack the test owns
 security testMldsa Mldsa.NoSecretIsLeftOnTheStack needs a pthread stack the test owns
+security testMldsa Mldsa.AGeneratorFailureWipesEveryOutput the generator is replaced through the Linux getrandom
 security testMlkem768 Mlkem768.GeneratorFailureWipesEveryOutput the generator is replaced through the Linux getrandom
 security testMlkem768 Mlkem768.NoSecretIsLeftOnTheStack needs a pthread stack the test owns
+security testStack_scan StackScan.SeesWhatACallLeavesAtEveryDepth needs a pthread stack the test owns, and ASan moves locals off it
