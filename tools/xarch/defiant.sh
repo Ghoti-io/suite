@@ -16,7 +16,7 @@
 # built; DEFIANT_XARCH_TESTS (an extended regex) chooses test programs. Each
 # is for looking at one failure; a gate run leaves them unset.
 #
-# In the image of Containerfile.defiant, with the workspace at /work
+# In the image of Containerfile.defiant, with the directory that holds libs/ and suite/ at /work
 # (read-only) and a scratch directory at /scratch:
 #
 #   podman run --rm -v "$PWD:/work:ro,z" -v /tmp/xdefiant:/scratch:z \
