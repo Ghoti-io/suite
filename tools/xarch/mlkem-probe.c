@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: LGPL-3.0-only
  *
- * The ML-KEM-768 and SHA-3 known answers, as a program, for
+ * The ML-KEM-768, ML-KEM-1024 and SHA-3 known answers, as a program, for
  * suite/tools/xarch/mlkem.sh.
  *
  *   mlkem-probe <libs/security/tests/data/vectors>
@@ -11,8 +11,8 @@
  * vector files: NIST's ACVP SHA3-256 and SHA3-512 (every AFT case and the
  * Monte Carlo chain), SHAKE128 and SHAKE256, the multi-block SHAKE outputs
  * of shake_squeeze.vec (each taken in one call and squeezed a byte at a
- * time), and both ML-KEM-768 files: key generation, encapsulation and
- * decapsulation through the deterministic forms of FIPS 203 section 6, the
+ * time), and the two files of each ML-KEM set: key generation, encapsulation
+ * and decapsulation through the deterministic forms of FIPS 203 section 6, the
  * section 7.2 and 7.3 checks, and the same decapsulations and checks through
  * the public calls. Each key pair the key-generation cases give is also
  * used once through the public calls: encapsulated to with the kernel's
@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <ghoti.io/security/mlkem1024.h>
 #include <ghoti.io/security/mlkem768.h>
 
 #include "mlkem/mlkem.h"
@@ -100,13 +101,26 @@ static void verdict(int ok) {
   }
 }
 
-static void mlkem_case(void) {
+/* One parameter set's internal parameters and public calls. */
+typedef struct {
+  const MlkemParams * p;
+  GSEC_Result (*encaps)(const void *, size_t, void *, void *);
+  GSEC_Result (*decaps)(const void *, size_t, const void *, size_t, void *);
+} Set;
+
+static const Set set768 = {
+  &mlkem768_params, gsec_mlkem768_encaps, gsec_mlkem768_decaps};
+static const Set set1024 = {
+  &mlkem1024_params, gsec_mlkem1024_encaps, gsec_mlkem1024_decaps};
+
+static void mlkem_case(const Set * set) {
+  const MlkemParams * p = set->p;
   const char * kind = get("kind");
-  static unsigned char ek[GSEC_MLKEM768_EK_LEN];
-  static unsigned char dk[GSEC_MLKEM768_DK_LEN];
-  static unsigned char ct[GSEC_MLKEM768_CT_LEN];
-  unsigned char k[GSEC_MLKEM768_SS_LEN];
-  unsigned char k2[GSEC_MLKEM768_SS_LEN];
+  static unsigned char ek[MLKEM_MAX_EK_LEN];
+  static unsigned char dk[MLKEM_MAX_DK_LEN];
+  static unsigned char ct[MLKEM_MAX_CT_LEN];
+  unsigned char k[MLKEM_SS_LEN];
+  unsigned char k2[MLKEM_SS_LEN];
   size_t a;
   size_t b;
   size_t c;
@@ -121,12 +135,12 @@ static void mlkem_case(void) {
     unsigned char * y = hex(get("z"), &b);
     unsigned char * w = hex(get("ek"), &c);
     unsigned char * v = hex(get("dk"), &d);
-    mlkem768_keygen_internal(x, y, ek, dk);
-    verdict(c == sizeof ek && d == sizeof dk && memcmp(ek, w, c) == 0 &&
+    mlkem_keygen_internal(p, x, y, ek, dk);
+    verdict(c == p->ek_len && d == p->dk_len && memcmp(ek, w, c) == 0 &&
         memcmp(dk, v, d) == 0);
     /* And the pair through the public calls, with the kernel's m. */
-    verdict(gsec_mlkem768_encaps(ek, sizeof ek, ct, k) == GSEC_OK &&
-        gsec_mlkem768_decaps(dk, sizeof dk, ct, sizeof ct, k2) == GSEC_OK &&
+    verdict(set->encaps(ek, p->ek_len, ct, k) == GSEC_OK &&
+        set->decaps(dk, p->dk_len, ct, p->ct_len, k2) == GSEC_OK &&
         memcmp(k, k2, sizeof k) == 0);
     free(x);
     free(y);
@@ -137,9 +151,9 @@ static void mlkem_case(void) {
     unsigned char * y = hex(get("m"), &b);
     unsigned char * w = hex(get("c"), &c);
     unsigned char * v = hex(get("k"), &d);
-    if (a == sizeof ek && b == 32) {
-      mlkem768_encaps_internal(x, y, k, ct);
-      verdict(c == sizeof ct && d == sizeof k && memcmp(ct, w, c) == 0 &&
+    if (a == p->ek_len && b == 32) {
+      mlkem_encaps_internal(p, x, y, k, ct);
+      verdict(c == p->ct_len && d == sizeof k && memcmp(ct, w, c) == 0 &&
           memcmp(k, v, d) == 0);
     } else {
       broken = 1;
@@ -152,10 +166,10 @@ static void mlkem_case(void) {
     unsigned char * x = hex(get("dk"), &a);
     unsigned char * y = hex(get("c"), &b);
     unsigned char * v = hex(get("k"), &d);
-    if (a == sizeof dk && b == sizeof ct && d == sizeof k) {
-      mlkem768_decaps_internal(x, y, k);
+    if (a == p->dk_len && b == p->ct_len && d == sizeof k) {
+      mlkem_decaps_internal(p, x, y, k);
       verdict(memcmp(k, v, d) == 0);
-      verdict(gsec_mlkem768_decaps(x, a, y, b, k2) == GSEC_OK &&
+      verdict(set->decaps(x, a, y, b, k2) == GSEC_OK &&
           memcmp(k2, v, d) == 0);
     } else {
       broken = 1;
@@ -167,8 +181,8 @@ static void mlkem_case(void) {
     const char * expect = get("expect");
     unsigned char * x = hex(get("ek"), &a);
     int ok = expect != NULL && strcmp(expect, "ok") == 0;
-    verdict(a == sizeof ek && mlkem768_check_ek(x) == ok);
-    verdict(gsec_mlkem768_encaps(x, a, ct, k) ==
+    verdict(a == p->ek_len && mlkem_check_ek(p, x) == ok);
+    verdict(set->encaps(x, a, ct, k) ==
         (ok ? GSEC_OK : GSEC_ERR_CORRUPT));
     free(x);
   } else if (strcmp(kind, "dk-check") == 0) {
@@ -176,8 +190,8 @@ static void mlkem_case(void) {
     unsigned char * x = hex(get("dk"), &a);
     int ok = expect != NULL && strcmp(expect, "ok") == 0;
     memset(ct, 0, sizeof ct);
-    verdict(a == sizeof dk && mlkem768_check_dk(x) == ok);
-    verdict(gsec_mlkem768_decaps(x, a, ct, sizeof ct, k) ==
+    verdict(a == p->dk_len && mlkem_check_dk(p, x) == ok);
+    verdict(set->decaps(x, a, ct, p->ct_len, k) ==
         (ok ? GSEC_OK : GSEC_ERR_CORRUPT));
     free(x);
   } else {
@@ -281,8 +295,10 @@ static void hash_case(const char * prim) {
 
 static void finish_case(const char * prim) {
   if (in_case) {
-    if (strncmp(prim, "mlkem", 5) == 0) {
-      mlkem_case();
+    if (strncmp(prim, "mlkem768", 8) == 0) {
+      mlkem_case(&set768);
+    } else if (strncmp(prim, "mlkem1024", 9) == 0) {
+      mlkem_case(&set1024);
     } else {
       hash_case(prim);
     }
@@ -355,7 +371,8 @@ static void run(const char * dir, const char * file) {
 
 int main(int argc, char ** argv) {
   static const char * files[] = {"sha3_256", "sha3_512", "shake128",
-      "shake256", "shake_squeeze", "mlkem768", "mlkem768_tr1"};
+      "shake256", "shake_squeeze", "mlkem768", "mlkem768_tr1", "mlkem1024",
+      "mlkem1024_tr1"};
   unsigned u = 1;
   size_t i;
 

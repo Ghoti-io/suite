@@ -3,11 +3,11 @@
 #
 # Builds libs/cutil and libs/security for every target in the matrix and runs
 # mlkem-probe.c on each: NIST's ACVP SHA3-256, SHA3-512, SHAKE128 and SHAKE256
-# files, the multi-block SHAKE outputs of shake_squeeze.vec, and both
-# ML-KEM-768 files (FIPS 203 key generation, encapsulation, decapsulation,
+# files, the multi-block SHAKE outputs of shake_squeeze.vec, and the two
+# files of ML-KEM-768 and of ML-KEM-1024 (FIPS 203 key generation, encapsulation, decapsulation,
 # and the section 7 checks, through the deterministic forms and the public
 # calls). Keccak's lanes are 64-bit words read from and written to bytes, and
-# ML-KEM packs 12-, 10-, 4- and 1-bit fields into bytes, so byte order and
+# ML-KEM packs 12-, 11-, 10-, 5-, 4- and 1-bit fields into bytes, so byte order and
 # word size are exactly what this asks about: the 32-bit little-endian
 # target, the three 64- and 32-bit big-endian ones, and the strict-alignment
 # one.
@@ -91,7 +91,9 @@ shake128 269 cases, 0 failed
 shake256 237 cases, 0 failed
 shake_squeeze 144 cases, 0 failed
 mlkem768 135 cases, 0 failed
-mlkem768_tr1 149 cases, 0 failed"
+mlkem768_tr1 149 cases, 0 failed
+mlkem1024 135 cases, 0 failed
+mlkem1024_tr1 149 cases, 0 failed"
 
 compile_tree() {   # LIB FLAGS INCLUDES OBJDIR CC ROOT
   local lib=$1 fl=$2 inc=$3 od=$4 cc=$5 root=$6 f rel o bad=0

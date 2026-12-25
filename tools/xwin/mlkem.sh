@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-3.0-only
 #
-# Compiles security's SHA-3 and ML-KEM-768 sources for win64 with -Werror,
+# Compiles security's SHA-3 and ML-KEM sources for win64 with -Werror,
 # as committed (git archive HEAD of cutil and security), and compiles a copy
-# of mlkem768.c with one planted warning, which must fail: a compile that
+# of mlkem.c with one planted warning, which must fail: a compile that
 # has never been seen to fail may not be passing -Werror at all.
 #
 #   suite/tools/xwin/mlkem.sh [scratch-dir]        (default /tmp/mlkem-xwin)
@@ -50,21 +50,21 @@ FLAGS="-pedantic-errors -Wall -Wextra -Werror -Wfloat-conversion -fstrict-aliasi
 INC="-I /deps/cutil/include -I /deps/security/include -I /deps/security/src -I $G"
 echo "compiler: $($CC -dumpfullversion)"
 status=0
-for f in src/sha3/sha3.c src/mlkem/mlkem768.c; do
+for f in src/sha3/sha3.c src/mlkem/mlkem.c; do
   if $CC $FLAGS $INC -c /deps/security/$f -o /deps/obj/$(basename $f .c).o; then
     echo "compiled $f for win64 with -Werror"
   else
     echo "FAIL: $f"; status=1
   fi
 done
-# The control: an unused local in a copy of mlkem768.c must fail -Werror.
+# The control: an unused local in a copy of mlkem.c must fail -Werror.
 mkdir -p /deps/plant
 cp -a /deps/security/src /deps/plant/
-sed "0,/^int mlkem768_check_ek(/s//static void xwin_plant(void) { int unused_by_plant; }\nint mlkem768_check_ek(/" \
-  /deps/security/src/mlkem/mlkem768.c > /deps/plant/src/mlkem/mlkem768.c
-if cmp -s /deps/plant/src/mlkem/mlkem768.c /deps/security/src/mlkem/mlkem768.c; then
+sed "0,/^int mlkem_check_ek(/s//static void xwin_plant(void) { int unused_by_plant; }\nint mlkem_check_ek(/" \
+  /deps/security/src/mlkem/mlkem.c > /deps/plant/src/mlkem/mlkem.c
+if cmp -s /deps/plant/src/mlkem/mlkem.c /deps/security/src/mlkem/mlkem.c; then
   echo "FAIL: the plant did not apply"; status=1
-elif $CC $FLAGS $INC -I /deps/plant/src -c /deps/plant/src/mlkem/mlkem768.c -o /deps/obj/plant.o 2>/deps/plant.err; then
+elif $CC $FLAGS $INC -I /deps/plant/src -c /deps/plant/src/mlkem/mlkem.c -o /deps/obj/plant.o 2>/deps/plant.err; then
   echo "FAIL: NOT CAUGHT, the planted warning compiled"; status=1
 elif grep -q "unused_by_plant" /deps/plant.err; then
   echo "caught: the planted copy fails: $(grep -m1 "error:" /deps/plant.err | sed "s/.*error: //")"

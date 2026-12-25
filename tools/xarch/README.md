@@ -874,7 +874,7 @@ The checkout must hold what the two libraries' `tools/*/fetch.sh` put in
 all) and `LAYOUT_XARCH_TIMEOUT` bounds each. aarch64 and i686 are qemu-user,
 not hardware; s390x is the big-endian target.
 
-## security's SHA-3 and ML-KEM-768: `mlkem.sh`
+## security's SHA-3 and ML-KEM: `mlkem.sh`
 
 `mlkem-host.sh [scratch-dir]` stages cutil and security as committed and runs
 `mlkem.sh` in `ghoti-xarch:sid-gcc16`. For every target it compiles all of
@@ -883,10 +883,11 @@ cutil and security with their own flags and `-Werror`, links
 the comparison and the kernel generator are the library's own), and runs it under qemu-user over security's committed vector
 files: NIST's ACVP SHA3-256, SHA3-512 (with their Monte Carlo chains),
 SHAKE128 and SHAKE256, the multi-block SHAKE outputs of `shake_squeeze.vec`
-(each in one call and a byte at a time), and both ML-KEM-768 files through
+(each in one call and a byte at a time), and the two files of each of
+ML-KEM-768 and ML-KEM-1024 through
 the deterministic functions and the public calls. Each target must pass every
 case and print exactly the host's lines; the host must run the pinned counts
-(1,173 cases). A copy of security with Keccak's second round constant changed
+(1,457 cases). A copy of security with Keccak's second round constant changed
 by one bit, built for s390x, must fail.
 
 ```bash
