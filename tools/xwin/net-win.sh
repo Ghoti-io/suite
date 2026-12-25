@@ -95,7 +95,7 @@ pinned() {             # $1 = library
   case $1 in
     net) echo "792 24" ;;
     certificate-fetch) echo "184 0" ;;
-    http-server) echo "1405 12" ;;
+    http-server) echo "1406 12" ;;
     http-client) echo "552 1" ;;
   esac
 }

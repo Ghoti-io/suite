@@ -215,7 +215,7 @@ pinned() {
     # qemu-sparc64 has no SO_BUF_LOCK for two more of net's tests.
     sparc64/net) echo "801 7" ;;
     */certificate-fetch) echo "184 0" ;;
-    */http-server) echo "1405 0" ;;
+    */http-server) echo "1406 0" ;;
     */http-client) echo "552 0" ;;
     *) echo "none" ;;
   esac
