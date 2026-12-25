@@ -16,7 +16,7 @@ security hash
 security hkdf
 security hmac
 security mldsa
-security mlkem768
+security mlkem
 security pbkdf2
 security rc2
 security rc4
