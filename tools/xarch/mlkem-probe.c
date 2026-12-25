@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: LGPL-3.0-only
  *
- * The ML-KEM-768, ML-KEM-1024 and SHA-3 known answers, as a program, for
+ * The ML-KEM-512, ML-KEM-768, ML-KEM-1024 and SHA-3 known answers, as a program, for
  * suite/tools/xarch/mlkem.sh.
  *
  *   mlkem-probe <libs/security/tests/data/vectors>
@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include <ghoti.io/security/mlkem1024.h>
+#include <ghoti.io/security/mlkem512.h>
 #include <ghoti.io/security/mlkem768.h>
 
 #include "mlkem/mlkem.h"
@@ -108,6 +109,8 @@ typedef struct {
   GSEC_Result (*decaps)(const void *, size_t, const void *, size_t, void *);
 } Set;
 
+static const Set set512 = {
+  &mlkem512_params, gsec_mlkem512_encaps, gsec_mlkem512_decaps};
 static const Set set768 = {
   &mlkem768_params, gsec_mlkem768_encaps, gsec_mlkem768_decaps};
 static const Set set1024 = {
@@ -295,7 +298,9 @@ static void hash_case(const char * prim) {
 
 static void finish_case(const char * prim) {
   if (in_case) {
-    if (strncmp(prim, "mlkem768", 8) == 0) {
+    if (strncmp(prim, "mlkem512", 8) == 0) {
+      mlkem_case(&set512);
+    } else if (strncmp(prim, "mlkem768", 8) == 0) {
       mlkem_case(&set768);
     } else if (strncmp(prim, "mlkem1024", 9) == 0) {
       mlkem_case(&set1024);
@@ -371,8 +376,8 @@ static void run(const char * dir, const char * file) {
 
 int main(int argc, char ** argv) {
   static const char * files[] = {"sha3_256", "sha3_512", "shake128",
-      "shake256", "shake_squeeze", "mlkem768", "mlkem768_tr1", "mlkem1024",
-      "mlkem1024_tr1"};
+      "shake256", "shake_squeeze", "mlkem512", "mlkem512_tr1", "mlkem768",
+      "mlkem768_tr1", "mlkem1024", "mlkem1024_tr1"};
   unsigned u = 1;
   size_t i;
 

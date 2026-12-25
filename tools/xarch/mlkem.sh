@@ -4,7 +4,7 @@
 # Builds libs/cutil and libs/security for every target in the matrix and runs
 # mlkem-probe.c on each: NIST's ACVP SHA3-256, SHA3-512, SHAKE128 and SHAKE256
 # files, the multi-block SHAKE outputs of shake_squeeze.vec, and the two
-# files of ML-KEM-768 and of ML-KEM-1024 (FIPS 203 key generation, encapsulation, decapsulation,
+# files of each of ML-KEM-512, -768 and -1024 (FIPS 203 key generation, encapsulation, decapsulation,
 # and the section 7 checks, through the deterministic forms and the public
 # calls). Keccak's lanes are 64-bit words read from and written to bytes, and
 # ML-KEM packs 12-, 11-, 10-, 5-, 4- and 1-bit fields into bytes, so byte order and
@@ -90,6 +90,8 @@ sha3_512 87 cases, 0 failed
 shake128 269 cases, 0 failed
 shake256 237 cases, 0 failed
 shake_squeeze 144 cases, 0 failed
+mlkem512 135 cases, 0 failed
+mlkem512_tr1 149 cases, 0 failed
 mlkem768 135 cases, 0 failed
 mlkem768_tr1 149 cases, 0 failed
 mlkem1024 135 cases, 0 failed
@@ -201,7 +203,7 @@ else
   elif run plant s390x-linux-gnu qemu-s390x; then
     fail "NOT CAUGHT: the probe passed with a wrong round constant"
   else
-    echo "   caught: $(grep -v '^sizeof' "$B/plant/probe.out" | grep -vc ' 0 failed$') of 7 files report failures ($(grep -v '^sizeof' "$B/plant/probe.out" | grep -v ' 0 failed$' | head -1))"
+    echo "   caught: $(grep -v '^sizeof' "$B/plant/probe.out" | grep -vc ' 0 failed$') of 11 files report failures ($(grep -v '^sizeof' "$B/plant/probe.out" | grep -v ' 0 failed$' | head -1))"
   fi
 fi
 

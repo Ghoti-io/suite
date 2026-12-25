@@ -884,10 +884,10 @@ the comparison and the kernel generator are the library's own), and runs it unde
 files: NIST's ACVP SHA3-256, SHA3-512 (with their Monte Carlo chains),
 SHAKE128 and SHAKE256, the multi-block SHAKE outputs of `shake_squeeze.vec`
 (each in one call and a byte at a time), and the two files of each of
-ML-KEM-768 and ML-KEM-1024 through
+ML-KEM-512, ML-KEM-768 and ML-KEM-1024 through
 the deterministic functions and the public calls. Each target must pass every
 case and print exactly the host's lines; the host must run the pinned counts
-(1,457 cases). A copy of security with Keccak's second round constant changed
+(1,741 cases). A copy of security with Keccak's second round constant changed
 by one bit, built for s390x, must fail.
 
 ```bash
