@@ -106,7 +106,9 @@ real filesystem (case rules, backslash paths, sharing violations), a real
    hide the rest; then every test program on its own, so that a crash shows as
    a program and not as a truncated `make test`, with gtest's own counts of
    tests, passes and **skips**; every example and the benchmark smoke, where exit
-   status 77 means "skipped"; and a count of compiler warnings. `make test`
+   status 77 means "skipped" (an example that cannot
+   run without arguments is named in `m1-usage.txt`, and has to print its usage
+   line and exit 2; the list is asserted both ways); and a count of compiler warnings. `make test`
    includes the library's gates (`check-gates`, `check-edges`, `check-labels`,
    `check-stamps`, `check-aliasing`, `cli-test`, `fuzz-replay` and so on).
 3. **The probe** (`m1-probe.sh`, `probe-runtime.c`): a program linked against the

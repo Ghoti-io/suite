@@ -139,8 +139,14 @@ for t in $APPS/test*.exe; do
   fi
 done
 
-# Examples and the benchmark smoke, one by one: exit 77 is "skipped".
-ex_ran=0; ex_skip=0; ex_bad=0
+# Examples and the benchmark smoke, one by one: exit 77 is "skipped".  m1-usage.txt names, as "<library> <example>",
+# the ones that cannot run bare: each must print its usage line and exit 2, which shows that the program loaded and
+# reached its own argument check, and no more than that.  The list is asserted both ways.
+ex_ran=0; ex_skip=0; ex_bad=0; ex_usage=0
+ex_listed=$(grep -E "^$l " /tools/xwin/m1-usage.txt | awk '{print $2}')
+for n in $ex_listed; do
+  [ -e $APPS/examples/$n.exe ] || { ex_bad=$((ex_bad + 1)); echo "LISTED IN m1-usage.txt but not built: $l $n"; }
+done
 # archive's examples take paths, so they cannot run bare: each writer runs first, and every reader
 # then lists what the writers produced.  arcpio_list reads standard input.
 ax() { # ax <log tag> <example> [args...]
@@ -175,6 +181,11 @@ for e in $APPS/examples/*.exe $APPS/bench/*.exe; do
   # lang-ecmascript's benchmarks and examples read files named relative to the library's root, as `make bench` runs them.
   erun=$APPS; [ "$l" = lang-ecmascript ] && erun=/w/$l
   (cd $erun && timeout 300 $e $args > /w/logs/$l.$(basename $e .exe).out 2>&1); rc=$?
+  if [ "$(basename "$(dirname $e)")" = examples ] && grep -qx "$(basename $e .exe)" <<< "$ex_listed"; then
+    if [ $rc -eq 2 ] && grep -q '^usage:' /w/logs/$l.$(basename $e .exe).out; then ex_usage=$((ex_usage + 1))
+    else ex_bad=$((ex_bad + 1)); echo "EXAMPLE FAILED: $(basename $e) is listed in m1-usage.txt, rc=$rc, expected 2 and a usage line"; fi
+    continue
+  fi
   case $rc in 0) ex_ran=$((ex_ran + 1)) ;; 77) ex_skip=$((ex_skip + 1)) ;;
     *) ex_bad=$((ex_bad + 1)); echo "EXAMPLE FAILED: $(basename $e) rc=$rc" ;; esac
 done
@@ -234,5 +245,5 @@ fi
 warn=$(cat /w/logs/$l.all.log /w/logs/$l.test.log 2>/dev/null | grep -c 'warning:')
 status=OK
 { [ $rc_all -ne 0 ] || [ $rc_install -ne 0 ] || [ $rc_test -ne 0 ] || [ $rc_examples -ne 0 ] || [ $bad -ne 0 ] || [ $ex_bad -ne 0 ] || [ $progs -eq 0 ] || [ $warn -ne 0 ] || [ $skip_bad -ne 0 ] || [ $reloc_bad -ne 0 ]; } && status=FAIL
-echo "SUMMARY $l status=$status warnings=$warn make(all=$rc_all install=$rc_install test=$rc_test examples=$rc_examples) programs=$progs tests=$tot passed=$pass skipped=$skip(named=$skip_named) bad_programs=$bad examples(ran=$ex_ran skipped=$ex_skip failed=$ex_bad)$([ "$l" = runtime-heap ] && echo " relocating(programs=$reloc_progs tests=$reloc_tests gates=$reloc_gates)")$([ "$l" = lang-wasm ] && echo " debugger_relocation=$debug_relocate")"
+echo "SUMMARY $l status=$status warnings=$warn make(all=$rc_all install=$rc_install test=$rc_test examples=$rc_examples) programs=$progs tests=$tot passed=$pass skipped=$skip(named=$skip_named) bad_programs=$bad examples(ran=$ex_ran usage_only=$ex_usage skipped=$ex_skip failed=$ex_bad)$([ "$l" = runtime-heap ] && echo " relocating(programs=$reloc_progs tests=$reloc_tests gates=$reloc_gates)")$([ "$l" = lang-wasm ] && echo " debugger_relocation=$debug_relocate")"
 [ $status = OK ]

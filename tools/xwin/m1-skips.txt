@@ -92,3 +92,26 @@ archive testFs ExtractRoot.APreexistingSymlinkOutOfTheRootIsNotFollowed the setu
 archive testFs ExtractRoot.PackReportsADirectoryItCannotRead a Unix mode does not take read access away on Windows
 archive testZip_write ZipWrite.AMemberOfFourGibibytesIsWrittenAndReadBack writes and reads 4 GiB, so it runs only when GARC_TEST_LARGE=1, which the Linux gate sets
 lang-ecmascript testSource SourceDump.StreamThatRefusesWritesIsIo wine's C runtime accepts a write to a read-only stream; whether a Windows one refuses it is for a real Windows machine
+security testAead_modes EveryImpl/AesReference.EveryByteAndBothDirections/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAead_modes EveryImpl/AesReference.CtrAcrossBatchesAndWraps/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAead_modes EveryImpl/AesReference.CbcAcrossBatchesInPlaceAndNot/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAead_modes EveryImpl/AesReference.GcmOfEveryLengthAndNonceLength/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes EveryImpl/AesOnEveryImpl.CommittedFileMatchesEncryptAndDecrypt/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes EveryImpl/AesOnEveryImpl.ArgumentsInPlaceAndAWipedSchedule/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_cbc EveryImpl/AesCbcOnEveryImpl.CommittedFileRoundTrips/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_ctr EveryImpl/AesCtrOnEveryImpl.CommittedFileMatchesOneShotAndSlices/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_ctr EveryImpl/AesCtrOnEveryImpl.LittleEndianMatchesTheNextBlockAndOverlapIsInvalid/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_dispatch EveryImpl/AesScheduleOnEveryImpl.IsFips197sForTheInstructionPaths/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_dispatch EveryImpl/AesWipeOnEveryImpl.InitAndWipeLeaveNoSchedule/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_dispatch EveryImpl/AesWipeOnEveryImpl.NoScheduleIsLeftOnTheStack/portable needs a pthread stack the test owns
+security testAes_dispatch EveryImpl/AesWipeOnEveryImpl.NoScheduleIsLeftOnTheStack/x86_aesni needs a pthread stack the test owns
+security testAes_dispatch EveryImpl/AesWipeOnEveryImpl.NoScheduleIsLeftOnTheStack/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_dispatch EveryImpl/AesDifferential.EveryModeMatchesThePortableCode/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_dispatch EveryImpl/AesDifferential.TheGcmCounterWrapsInItsLastFourBytes/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_dispatch EveryImpl/AesDifferential.GhashMatchesThePortableMultiply/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_gcm EveryImpl/AesGcmOnEveryImpl.CommittedFileMatchesEncryptAndDecrypt/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testAes_gcm EveryImpl/AesGcmOnEveryImpl.AShortTagMatchesAndAWrongTagWipes/arm64_ce the Arm AES instructions are not on an x86-64 build
+security testEc_stack EcStack.NoSecretIsLeftOnTheStack needs a pthread stack the test owns
+security testMldsa Mldsa.NoSecretIsLeftOnTheStack needs a pthread stack the test owns
+security testMlkem768 Mlkem768.GeneratorFailureWipesEveryOutput the generator is replaced through the Linux getrandom
+security testMlkem768 Mlkem768.NoSecretIsLeftOnTheStack needs a pthread stack the test owns
