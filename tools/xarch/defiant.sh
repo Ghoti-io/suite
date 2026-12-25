@@ -217,13 +217,11 @@ done
 
 heading "Building and running the Defiant test programs"
 fails=(); skips=(); unbuilt=(); total=0; ran=0
-# What is known not to build, per target, with the reason (story S10's run,
-# 2026-10-21). Each must still fail to build, or the run fails: an
+# What is known not to build, per target, with the reason. Each must still fail to build, or the run fails: an
 # expectation that stops being true is news. DEFIANT_XARCH_EXPECT_UNBUILT
 # replaces the table.
 case "$ARCH" in
-  i686) default_expect="defiant-core:runtime-core does not build for 32-bit (src/a/codemeta.c: static assertion GRCORE_CodeLocation's layout is part of the format), so lang-tang does not;defiant-test:needs defiant-core;defiant-web:needs defiant-core" ;;
-  powerpc) default_expect="defiant-core:runtime-heap does not build for 32-bit PowerPC (src/heap/heap_internal.h: static assertion weak and verify code assume 8-byte slots), so lang-tang does not;defiant-test:needs defiant-core;defiant-web:needs defiant-core" ;;
+  i686 | powerpc) default_expect="defiant-core:lang-tang supports 64-bit targets only;defiant-test:needs defiant-core;defiant-web:needs defiant-core" ;;
   *) default_expect= ;;
 esac
 expect="${DEFIANT_XARCH_EXPECT_UNBUILT-$default_expect}"
@@ -258,14 +256,6 @@ run_one() { # lib test: run one program, write its verdict file
   passed=$(printf '%s\n' "$out" | sed -n 's/^\[  PASSED  \] \([0-9]*\) test.*/\1/p' | tail -1)
   printf '%s %s %s %s\n' "$rc" "${passed:-0}" "$secs" "$t" > "$v"
 }
-# Libraries whose code runs on cutil fibers throughout, which cutil has only
-# on x86-64 and arm64 ELF: on these targets their test programs are built but
-# not run, and say so. "lib|reason".
-FIBER_ONLY=(
-  "defiant-web|its server runs each connection on a cutil fiber and its edge fixture drives clients on fibers; every target here lacks them (GCU_FIBER_SUPPORTED is 0)"
-)
-fiber_only() { local e; for e in "${FIBER_ONLY[@]}"; do [ "${e%%|*}" = "$1" ] && { printf '%s' "${e#*|}"; return 0; }; done; return 1; }
-notrun=()
 for lib in $DEFIANT; do
   if [ "${BUILT[$lib]:-0}" != 1 ]; then
     r=$(expected_reason "$lib")
@@ -285,13 +275,6 @@ for lib in $DEFIANT; do
   for t in $names; do targets+=("build/linux/release/apps/$t"); done
   if ! mk "$lib" -k -j"$JOBS" "${targets[@]}" > "$S/logs/build-tests-$lib.log" 2>&1; then
     grep -a -E 'error:|undefined reference' "$S/logs/build-tests-$lib.log" | sed 's/^[^ ]*\/tests\//tests\//' | sort -u | head -40 >&2
-  fi
-  if r=$(fiber_only "$lib"); then
-    built=0
-    for t in $names; do [ -x "$SRC/$lib/build/linux/release/apps/$t" ] && built=$((built + 1)) || fails+=("$lib/$t: test program not built"); done
-    notrun+=("$lib: $built test programs built, not run: $r")
-    say "-- $lib: $built test programs built, not run"
-    continue
   fi
   n=0
   for t in $names; do
@@ -329,10 +312,6 @@ say "Excluded by name under qemu-user (${#EXCLUDED[@]}):"
 for e in "${EXCLUDED[@]}"; do IFS='|' read -r el et en er <<<"$e"; say "  - $el/$et: $en ($er)"; done
 say "$ran programs, $total tests passed on $ARCH; ${#skips[@]} skipped:"
 for s in "${skips[@]+"${skips[@]}"}"; do say "  - $s"; done
-if [ ${#notrun[@]} -gt 0 ]; then
-  say ""; say "Built and not run on $ARCH (${#notrun[@]}):"
-  for u in "${notrun[@]}"; do say "  $u"; done
-fi
 if [ ${#unbuilt[@]} -gt 0 ]; then
   say ""; say "Not built on $ARCH (${#unbuilt[@]}):"
   for u in "${unbuilt[@]}"; do say "  $u"; done

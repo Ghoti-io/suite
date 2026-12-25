@@ -668,23 +668,18 @@ failure; a gate run leaves them unset.
 Not built, with the reason, and outside these libraries: `ctang` on every
 target (its `macros.h` knows no calling convention but x86 and a
 non-standard `ARM` macro; on i686 its generated `libver_gen.h` names an
-unknown type), and on real arm64 too, which
-only lang-tang's tests need; `runtime-core` on i686 (a
-static assertion on `GRCORE_CodeLocation`'s layout) and `runtime-heap` on
-32-bit PowerPC (a static assertion on 8-byte slots), so `defiant-core`,
-`-test` and `-web` are not built on the two 32-bit targets. Excluded under
-qemu: `Inst.Effective`, which runs the built `effective-config` example as a
-child, and qemu-user cannot exec a foreign binary without binfmt.
+unknown type), and on real arm64 too, which only lang-tang's tests need; and
+`lang-tang` on the two 32-bit targets, which it does not support, so
+`defiant-core`, `-test` and `-web` are not built there. Excluded under qemu:
+`Inst.Effective`, which runs the built `effective-config` example as a child,
+and qemu-user cannot exec a foreign binary without binfmt.
 
-The run that stands (2026-10-21, with `Site.Readable` re-run alone after its
-exclusion was added):
-i686 and PowerPC 16 programs, 720 tests passed, the storage libraries only
-(core, test and web expected unbuilt, above); s390x and SPARC64 48 programs
-and 1,255 tests each (storage, core and defiant-test), defiant-web built and
-not run. Skipped by name on every target: the two parking tests in each
-conformance run; on the 64-bit ones also core's four fiber tests, nine
-scheduler tests, `Templates.DeepTreeOnTheSmallestFiber`, and the Postgres
-suites, which run only under `make test-*-postgres`.
+The last run (2026-12-24): i686 and PowerPC 16 programs, 765 tests passed, the
+storage libraries only; s390x and SPARC64 87 programs, 1,873 tests passed,
+`defiant-web` among them, and 23 skipped by name, all Postgres suites, which
+run only under `make test-*-postgres`. Both fail on one test,
+`TangTypes.AModulesTypesRenderTheSameInterpretedAndCompiled` of
+`defiant-core`, which expects compiled code where there is no emitter.
 
 ## image: every test program for a foreign target (`image.sh`)
 
