@@ -45,10 +45,11 @@ exports=$(x86_64-w64-mingw32-objdump -p $APPS/libghoti.io-certificate-0.dll | gr
 echo "the DLL exports $exports gcert functions"
 [ "$exports" -ge 20 ] || die "the DLL exports only $exports gcert functions"
 
-# $3 is the number of tests that skip themselves, on every platform: in
-# certificate, CrlOracle.WriteThePopulations, which writes the CRL oracle's
-# inputs only when GCERT_CRL_ORACLE_DIR names a directory (the oracle sets it;
-# make test does not). A skip is counted and must be exactly that many, so that
+# $3 is the number of tests that skip themselves under wine: in certificate,
+# CrlOracle.WriteThePopulations, which writes the CRL oracle's inputs only when
+# GCERT_CRL_ORACLE_DIR names a directory (the oracle sets it; make test does
+# not), and the two MlDsaNoMemory tests, which make verification fail with a
+# linker wrap that only the Linux link has. A skip is counted and must be exactly that many, so that
 # a test that starts skipping under wine is a failure rather than a smaller pass.
 run_tests() {          # $1 = library, $2 = the count it must be, $3 = the skips it must have
   cd /w/$1 || exit 2
@@ -68,7 +69,7 @@ run_tests() {          # $1 = library, $2 = the count it must be, $3 = the skips
 
 echo
 echo "=== certificate's unit tests, under wine (make test, the gates cleared: they are Linux's)"
-run_tests certificate 561 1
+run_tests certificate 577 3
 if [ "${WITH_SECURITY:-0}" = 1 ]; then
   echo
   echo "=== security's unit tests, under wine"
