@@ -8,8 +8,10 @@ security chacha20_poly1305
 security des
 security ecdh_p256
 security ecdh_p384
+security ecdh_p521
 security ecdsa_p256
 security ecdsa_p384
+security ecdsa_p521
 security ed25519
 security equal
 security hash
