@@ -157,7 +157,9 @@ def cloc_code(paths):
     if not existing:
         return 0
     proc = subprocess.run(
-        ["cloc", "--quiet", "--json", *existing],
+        # A .inc file is C included by a .c file; cloc would read it as
+        # Pascal or PHP and miscount its comments.
+        ["cloc", "--quiet", "--json", "--force-lang=C,inc", *existing],
         check=True, capture_output=True, text=True)
     data = json.loads(proc.stdout)
     return int(data.get("SUM", {}).get("code", 0))
