@@ -9,7 +9,8 @@
 #   pdf.sh s390x      s390x (64-bit, BIG-endian): the image of Containerfile.text-be
 #
 # In the image of Containerfile.text (Containerfile.text-be for s390x), with the suite's checkout at
-# /work (read-only) and a scratch directory at /scratch:
+# /work (read-only) and a scratch directory at /scratch.  PDF_LIB=pdf-scene tests that library
+# instead, building pdf and what else it needs first:
 #
 #   podman run --rm -v "$PWD:/work:ro,z" -v /tmp/xpdf:/scratch:z \
 #     ghoti-xarch-text:deb13-gxx14-gtest-main-locales bash /work/suite/tools/xarch/pdf.sh i686
@@ -35,7 +36,13 @@ TMO="${PDF_XARCH_TIMEOUT:-3600}"
 P="$S/prefix"
 SRC="$S/src"
 mkdir -p "$P" "$SRC" "$S/shim"
+LIB="${PDF_LIB:-pdf}"
 STACK="cutil security unicode certificate chron compress math regex text markup pdf"
+case "$LIB" in
+  pdf) ;;
+  pdf-scene) STACK="$STACK color image shape-geometry shape-scene shape-cpu font pdf-scene" ;;
+  *) echo "pdf.sh: PDF_LIB must be pdf or pdf-scene" >&2; exit 2 ;;
+esac
 
 fail() { printf '\npdf.sh: FAIL: %s\n' "$*" >&2; exit 1; }
 
@@ -69,16 +76,16 @@ for lib in $STACK; do
   printf '  %s\n' "$lib"
 done
 
-names=$(echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -C "$SRC/pdf" -f Makefile -f - "${CROSS[@]}" PREFIX="$P" print-TEST_NAMES 2>/dev/null)
+names=$(echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -C "$SRC/$LIB" -f Makefile -f - "${CROSS[@]}" PREFIX="$P" print-TEST_NAMES 2>/dev/null)
 [ -n "$names" ] || fail "no test programs named"
 targets=(build/linux/release/apps/fuzz/replay_core)
 for n in $names; do targets+=("build/linux/release/apps/$n"); done
-mk pdf -k -j"$JOBS" "${targets[@]}" > "$S/build-tests.log" 2>&1 \
+mk "$LIB" -k -j"$JOBS" "${targets[@]}" > "$S/build-tests.log" 2>&1 \
   || { grep -a -E " error|Error [0-9]" "$S/build-tests.log" | head -40 >&2; fail "the test programs did not build ($S/build-tests.log)"; }
 
 printf '=== Running (%s)\n' "$ARCH"
-dir="$SRC/pdf/build/linux/release/apps"
-run() { (cd "$SRC/pdf" && timeout -k 10 "$TMO" $QEMU -L "$SYSROOT" -E LD_LIBRARY_PATH="$P/lib/ghoti.io:$dir" "$@" 2>&1); }
+dir="$SRC/$LIB/build/linux/release/apps"
+run() { (cd "$SRC/$LIB" && timeout -k 10 "$TMO" $QEMU -L "$SYSROOT" -E LD_LIBRARY_PATH="$P/lib/ghoti.io:$dir" "$@" 2>&1); }
 fails=(); total=0
 for n in $names; do
   elf_ok "$dir/$n" || fail "$dir/$n is not a $ARCH binary"
@@ -93,7 +100,7 @@ for n in $names; do
   printf '%s\n' "$out" | grep -a '^\[  SKIPPED \] [A-Za-z]' | sed 's/^/    /'
 done
 elf_ok "$dir/fuzz/replay_core" || fail "the replay is not a $ARCH binary"
-inputs=$(cd "$SRC/pdf" && find tests/fuzz/corpus/core -type f | sort)
+inputs=$(cd "$SRC/$LIB" && find tests/fuzz/corpus/core -type f | sort)
 out=$(run "$dir/fuzz/replay_core" $inputs); rc=$?
 printf '  %s\n' "$(printf '%s\n' "$out" | tail -1)"
 [ $rc -eq 0 ] || fails+=("replay: exit $rc")
