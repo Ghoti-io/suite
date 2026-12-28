@@ -15,7 +15,7 @@
 #     ghoti-xarch-text:deb13-gxx14-gtest-main-locales bash /work/suite/tools/xarch/markup.sh i686
 #
 # What it does: checks that a binary of the target is a binary of the target (ELF header, by two
-# readers) before it runs one; builds cutil, unicode, chron, regex, security, math, text and markup for the
+# readers) before it runs one; builds cutil, unicode, chron, regex, url, security, math, text and markup for the
 # target into a prefix of its own in the scratch directory (cutil's float.h is made by running its generator
 # under qemu; text is there because markup's tests need it, which its Makefile requires); builds every test
 # program of markup whose name matches $MARKUP_XARCH_TESTS (default: all of them) and runs each with
@@ -43,7 +43,7 @@ TMO="${MARKUP_XARCH_TIMEOUT:-3600}"
 P="$S/prefix"
 SRC="$S/src"
 mkdir -p "$P" "$SRC" "$S/shim"
-STACK="cutil unicode chron regex security math text markup"
+STACK="cutil unicode chron regex url security math text markup"
 
 fail() { printf '\nmarkup.sh: FAIL: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }

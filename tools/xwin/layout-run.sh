@@ -21,7 +21,7 @@ if [ -n "${M1_IN_IMAGE:-}" ]; then
   [ "$W" = /w ] || { echo "layout-run: with M1_IN_IMAGE the scratch directory is /w" >&2; exit 2; }
 fi
 mkdir -p "$W/logs"
-UNDER="cutil security unicode chron compress math regex color text markup image shape-geometry shape-scene shape-cpu font"
+UNDER="cutil security unicode chron compress math regex url color text markup image shape-geometry shape-scene shape-cpu font"
 for l in $UNDER layout-inline layout; do
   rsync -a --exclude build --exclude .git "$SRC/libs/$l/" "$W/$l/" || exit 2
 done

@@ -37,7 +37,7 @@ P="$S/prefix"
 SRC="$S/src"
 mkdir -p "$P" "$SRC" "$S/shim"
 LIB="${PDF_LIB:-pdf}"
-STACK="cutil security unicode certificate chron compress math regex text markup pdf"
+STACK="cutil security unicode certificate chron compress math regex url text markup pdf"
 case "$LIB" in
   pdf) ;;
   pdf-scene) STACK="$STACK color image shape-geometry shape-scene shape-cpu font pdf-scene" ;;

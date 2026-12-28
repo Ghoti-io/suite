@@ -46,7 +46,7 @@ P="$S/prefix"
 SRC="$S/src"
 mkdir -p "$P" "$SRC" "$S/shim"
 # suite/libraries.txt order, up to layout.
-STACK="cutil security unicode chron regex math text compress color markup image shape-geometry shape-scene shape-cpu font layout-inline layout"
+STACK="cutil security unicode chron regex url math text compress color markup image shape-geometry shape-scene shape-cpu font layout-inline layout"
 
 fail() { printf '\nlayout.sh: FAIL: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }

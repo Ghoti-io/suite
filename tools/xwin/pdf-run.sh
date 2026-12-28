@@ -19,7 +19,7 @@ if [ -n "${M1_IN_IMAGE:-}" ]; then
   [ "$W" = /w ] || { echo "pdf-run: with M1_IN_IMAGE the scratch directory is /w" >&2; exit 2; }
 fi
 LIB="${PDF_LIB:-pdf}"
-STACK="cutil security unicode certificate chron compress math regex text markup pdf"
+STACK="cutil security unicode certificate chron compress math regex url text markup pdf"
 case "$LIB" in
   pdf) ;;
   pdf-scene) STACK="$STACK color image shape-geometry shape-scene shape-cpu font pdf-scene" ;;

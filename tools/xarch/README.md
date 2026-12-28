@@ -547,7 +547,7 @@ assertions available for triage.
 
 ## markup: the CSS, CSSOM, HTML, XML, tree, animation and Encoding tests (`markup.sh`)
 
-`markup.sh aarch64|i686|s390x` cross-builds cutil, unicode, chron, regex, security, math, text and markup for the target with
+`markup.sh aarch64|i686|s390x` cross-builds cutil, unicode, chron, regex, url, security, math, text and markup for the target with
 their own Makefiles (text because markup's tests need it; markup's Makefile refuses a test build without it), then builds and runs,
 under `qemu-aarch64`, `qemu-i386` or `qemu-s390x`, every test program of markup (240; `MARKUP_XARCH_TESTS` is a pattern that
 narrows them). These are the programs `text.sh` ran until they moved to markup, and the programs that came with them since
@@ -561,7 +561,7 @@ comma-decimal locale of the CSS number tests from) and `Containerfile.text-be` f
 
 ```bash
 docker build -t localhost/ghoti-xarch-text:deb13-gxx14-gtest-main-locales -f suite/tools/xarch/Containerfile.text suite/tools/xarch
-for a in aarch64 i686; do      # WS holds libs/ (cutil security unicode chron regex math text markup) and suite/
+for a in aarch64 i686; do      # WS holds libs/ (cutil security unicode chron regex url math text markup) and suite/
   mkdir -p "$SCRATCH/$a"
   docker run --rm --memory 10g --cpus=6 -v "$WS:/work:ro" -v "$SCRATCH/$a:/scratch" \
       localhost/ghoti-xarch-text:deb13-gxx14-gtest-main-locales bash -c "JOBS=6 bash /work/suite/tools/xarch/markup.sh $a"
