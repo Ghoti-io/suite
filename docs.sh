@@ -117,7 +117,7 @@ for line in (suite / "libraries.txt").read_text().splitlines():
 names = {
     "cutil": "CUtil", "unicode": "Unicode", "chron": "Chron",
     "compress": "Compress", "text": "Text", "image": "Image",
-    "font": "Font", "model": "Model", "regex": "Regex",
+    "font": "Font", "model": "Model", "regex": "Regex", "url": "URL",
     "ctang": "CTang", "cjelly": "CJelly", "security": "Security",
     "color": "Color", "archive": "Archive", "audio": "Audio",
     "runtime-core": "Runtime-core", "runtime-heap": "Runtime-heap",

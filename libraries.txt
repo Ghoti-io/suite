@@ -18,6 +18,7 @@ locale     https://github.com/Ghoti-io/locale.git     master cutil,unicode,chron
 compress   https://github.com/Ghoti-io/compress.git   master cutil,security
 math       https://github.com/Ghoti-io/math.git       master -
 regex      https://github.com/Ghoti-io/regex.git      master cutil,unicode,?text
+url        https://github.com/Ghoti-io/url.git        master cutil,unicode,regex
 color      https://github.com/Ghoti-io/color.git      master cutil,security,math
 text       https://github.com/Ghoti-io/text.git       master cutil,chron,unicode,regex
 markup     https://github.com/Ghoti-io/markup.git     master cutil,security,unicode,math,text,?color
