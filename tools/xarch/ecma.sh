@@ -8,8 +8,13 @@
 #   ecma.sh i686         32-bit x86 (32-bit size_t and uintptr_t), qemu-i386
 #   ecma.sh s390x        s390x (64-bit, BIG-endian), qemu-s390x: the image of Containerfile.text-be
 #   ecma.sh aarch64      AArch64 (64-bit, little-endian), qemu-aarch64
+#   ecma.sh armv7        32-bit Arm, hard float (arm-linux-gnueabihf), qemu-arm
 #
-# In the image of Containerfile.text (or text-be for s390x), with the checkouts laid out as the suite's clone.sh makes them at /work (read-only; its
+# With ECMA_XARCH_COMPILER=clang everything is built by clang (--target, on the GCC cross toolchain's C
+# library and libstdc++), in an image that has it: Containerfile.text-clang, Containerfile.text-be-clang.
+#
+# In the image of Containerfile.text (or text-be for s390x; for armv7, one with GCC 16's armhf C and C++
+# cross compilers, qemu-arm and GoogleTest under /opt/arm/arm-linux-gnueabihf), with the checkouts laid out as the suite's clone.sh makes them at /work (read-only; its
 # libs/lang-ecmascript must have its third_party corpora fetched: `make fetch-test262 fetch-corpus`) and a
 # scratch directory at /scratch:
 #
@@ -36,10 +41,13 @@ case "$ARCH" in
   aarch64) TRIPLE=aarch64-linux-gnu; QEMU=qemu-aarch64; SYSROOT=/usr/aarch64-linux-gnu; WORD=64 ;;
   i686)    TRIPLE=i686-linux-gnu;    QEMU=qemu-i386;    SYSROOT=/usr/i686-linux-gnu;    WORD=32 ;;
   s390x)   TRIPLE=s390x-linux-gnu;   QEMU=qemu-s390x;   SYSROOT=/usr/s390x-linux-gnu;   WORD=64 ;;
-  *) echo "usage: ecma.sh aarch64|i686|s390x" >&2; exit 2 ;;
+  armv7)   TRIPLE=arm-linux-gnueabihf; QEMU=qemu-arm; SYSROOT=/usr/arm-linux-gnueabihf; WORD=32 ;;
+  *) echo "usage: ecma.sh aarch64|armv7|i686|s390x" >&2; exit 2 ;;
 esac
 WORK="${WORK:-/work}"
-S="${SCRATCH:-/scratch}/$ARCH"
+COMPILER="${ECMA_XARCH_COMPILER:-gcc}"
+case "$COMPILER" in gcc | clang) ;; *) echo "ecma.sh: ECMA_XARCH_COMPILER is gcc or clang" >&2; exit 2 ;; esac
+S="${SCRATCH:-/scratch}/$ARCH-$COMPILER"
 JOBS="${JOBS:-$(nproc)}"
 TMO="${ECMA_XARCH_TIMEOUT:-3600}"
 P="$S/prefix"
@@ -58,8 +66,25 @@ for t in ar ranlib nm objdump readelf strip objcopy; do
   ln -sf "$(command -v $TRIPLE-$t)" "$S/shim/$t"
 done
 export PATH="$S/shim:$PATH"
-CROSS=(CC=$TRIPLE-gcc CXX=$TRIPLE-g++)
-export PKG_CONFIG_PATH="$P/share/pkgconfig:/opt/$ARCH/lib/pkgconfig"
+if [ "$COMPILER" = clang ]; then
+  command -v clang >/dev/null || { echo "ecma.sh: this image has no clang" >&2; exit 2; }
+  # Wrappers, so that a compiler is one word wherever a build takes one.
+  for c in clang clang++; do
+    printf '#!/bin/sh\nexec %s --target=%s "$@"\n' "$(command -v $c)" "$TRIPLE" > "$S/shim/$TRIPLE-$c"
+    chmod +x "$S/shim/$TRIPLE-$c"
+  done
+  TCC=$TRIPLE-clang; TCXX=$TRIPLE-clang++
+else
+  TCC=$TRIPLE-gcc; TCXX=$TRIPLE-g++
+fi
+CROSS=(CC=$TCC CXX=$TCXX)
+GTEST_PC="/opt/$ARCH/lib/pkgconfig"
+if [ "$ARCH" = armv7 ]; then
+  GTEST_PC="/opt/arm/$TRIPLE/share/pkgconfig"
+  # The test programs take GoogleTest's headers from the compiler's path.
+  export CPLUS_INCLUDE_PATH="/opt/arm/$TRIPLE/include"
+fi
+export PKG_CONFIG_PATH="$P/share/pkgconfig:$GTEST_PC"
 
 elf_ok() { # path
   local re fe
@@ -68,6 +93,7 @@ elf_ok() { # path
   case "$ARCH" in
     aarch64) [[ "$re" == *AArch64* && "$fe" == *"ARM aarch64"* ]] ;;
     i686)    [[ "$re" == *"Intel 80386"* && "$fe" == *"Intel i386"* ]] ;;
+    armv7)   [[ "$re" == *ARM* && "$fe" == *"ARM, EABI5"* ]] ;;
     s390x)   [[ "$re" == *"IBM S/390"* && "$fe" == *"IBM S/390"* && "$fe" == *"MSB"* ]] ;;
   esac
 }
@@ -89,11 +115,12 @@ cat > "$S/probe.c" <<'EOP'
 #include <stdint.h>
 int main(void) { printf("%u %u\n", (unsigned)sizeof(void *), (unsigned)sizeof(size_t)); return 0; }
 EOP
-$TRIPLE-gcc -o "$S/probe" "$S/probe.c" || fail "the cross compiler does not compile"
+$TCC -o "$S/probe" "$S/probe.c" || fail "the cross compiler does not compile"
 elf_ok "$S/probe" || fail "the probe is not a $ARCH binary"
 got=$($QEMU -L "$SYSROOT" "$S/probe") || fail "qemu does not run the $ARCH probe"
 [ "$got" = "$((WORD / 8)) $((WORD / 8))" ] || fail "the probe says pointer/size_t are '$got' bytes, not $((WORD / 8))"
 if "$S/probe" >/dev/null 2>&1; then fail "the $ARCH probe ran without qemu: it is not foreign"; fi
+$TCC --version | head -1
 say "  probe: $ARCH ELF, size_t is $((WORD / 8)) bytes under $QEMU, and does not run without it"
 [ -d "$WORK/libs/$LIB/third_party/test262" ] && [ -d "$WORK/libs/$LIB/third_party/corpus" ] ||
   fail "$WORK/libs/$LIB/third_party has no test262 or corpus: run 'make fetch-test262 fetch-corpus' in the library"
@@ -102,8 +129,9 @@ heading "Building the stack for $ARCH into $P"
 for lib in $STACK; do
   mkdir -p "$SRC/$lib"
   # The sources, the seeds and the data; the fetched corpora are linked, not copied (they are large and read-only).
-  rsync -a --exclude build --exclude docs --exclude .git --exclude third_party \
-    --include='*/' "$WORK/libs/$lib/" "$SRC/$lib/"
+  # tar, not rsync, which not every cross image has.
+  tar -C "$WORK/libs/$lib" --exclude=build --exclude=docs --exclude=.git --exclude=third_party -cf - . |
+    tar -C "$SRC/$lib" -xf - || fail "$lib: its tree did not copy"
 done
 ln -sfn "$WORK/libs/$LIB/third_party" "$SRC/$LIB/third_party"
 for lib in $STACK; do
@@ -142,7 +170,7 @@ fuzzers=$(makevar FUZZERS)
 [ -n "$fuzzers" ] || fail "no fuzz harness found"
 for f in $fuzzers; do targets+=("$apps_rel/fuzz/replay_$f"); done
 targets+=("$apps_rel/bench/bench" "$apps_rel/bench/bench_corpus")
-mk "$LIB" -k -j"$JOBS" "${targets[@]}" > "$S/build-tests.log" 2>&1 || { grep -a -E " error|Error [0-9]" "$S/build-tests.log" | head -40 >&2; fail "the test programs did not build ($S/build-tests.log)"; }
+mk "$LIB" -k -j"$JOBS" "${targets[@]}" > "$S/build-tests.log" 2>&1 || { grep -a -E " error|Error [0-9]|undefined reference|cannot find|multiple definition|ld: " "$S/build-tests.log" | head -40 >&2; fail "the test programs did not build ($S/build-tests.log)"; }
 dir="$SRC/$LIB/$apps_rel"
 
 heading "Running the unit tests ($ARCH)"
@@ -222,7 +250,7 @@ heading "Stack per level of nesting ($ARCH)"
 # The dependencies as pkg-config names them, dependents first.
 pcs=()
 for lib in $STACK; do [ "$lib" = "$LIB" ] || pcs=("ghoti.io-$lib-0" "${pcs[@]+"${pcs[@]}"}"); done
-$TRIPLE-gcc -std=c17 -O2 -I include -I src -I build/linux/release/generated \
+$TCC -std=c17 -O2 -I include -I src -I build/linux/release/generated \
   $(pkg-config --cflags "${pcs[@]}") tools/measure-stack.c \
   -Wl,--whole-archive "$dir/libghoti.io-lang-ecmascript-0.a" -Wl,--no-whole-archive \
   $(pkg-config --libs "${pcs[@]}") -lm -pthread \

@@ -94,7 +94,8 @@ run() { # run <target>...: -k so that one failure does not hide the rest
     if [ "$l/$t" = lang-wasm/test ]; then
       timeout 3000 make -k -j4 "$t" PREFIX="$P" "${wast_env[@]}" > /w/logs/$l.$t.log 2>&1
     else
-      timeout 3000 make -k -j4 "$t" PREFIX="$P" > /w/logs/$l.$t.log 2>&1
+      local limit=3000; [ "$l" = lang-ecmascript ] && limit=14400
+      timeout $limit make -k -j4 "$t" PREFIX="$P" > /w/logs/$l.$t.log 2>&1
     fi
     eval "rc_$t=$?"
   done
@@ -115,14 +116,16 @@ for t in $APPS/test*.exe; do
   [ -e "$t" ] || continue
   progs=$((progs + 1))
   # `make test` runs a test program from the library's root, and the Defiant libraries' tests that read the
-  # library's own headers and sources look for them there, as do the layout libraries' tests for their data; the
-  # others have always run from the apps directory.
-  rundir=$APPS; case $l in defiant-*|layout|layout-inline) rundir=/w/$l ;; esac
+  # library's own headers and sources look for them there, as do the tests of the layout libraries and of
+  # lang-ecmascript for their data; the others have always run from the apps directory.
+  rundir=$APPS; case $l in defiant-*|layout|layout-inline|lang-ecmascript) rundir=/w/$l ;; esac
+  # lang-ecmascript's allocation-failure sweeps take longer than 1200 s each under wine.
+  limit=1200; [ "$l" = lang-ecmascript ] && limit=10800
   if [ "$l/$(basename "$t")" = lang-wasm/testSpec_suite.exe ]; then
     (cd "$APPS" && env "${wast_env[@]}" timeout 1200 "./$(basename "$t")" \
       > "/w/logs/$l.$(basename "$t" .exe).out" 2>&1)
   else
-    (cd "$rundir" && timeout 1200 "$t" \
+    (cd "$rundir" && timeout $limit "$t" \
       > "/w/logs/$l.$(basename "$t" .exe).out" 2>&1)
   fi
   rc=$?

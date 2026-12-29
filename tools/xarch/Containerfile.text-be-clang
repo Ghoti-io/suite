@@ -1,0 +1,16 @@
+# The clang arm of the cross gates for s390x: clang 19 on top of localhost/ghoti-xarch-text-be:deb13-gxx14-gtest-locales
+# (Containerfile.text-be).  A child image, so that the parent's tag keeps naming what it
+# named and building this downloads clang alone.
+#
+# clang builds for a target with --target=<triple>, taking the target's C library,
+# libstdc++ and start files from the parent's GCC cross toolchain.  No
+# libclang-rt: there is no sanitizer arm for a foreign target here.
+#
+# Tag ghoti-xarch-text-be:deb13-gxx14-gtest-locales-clang19.
+FROM localhost/ghoti-xarch-text-be:deb13-gxx14-gtest-locales
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      clang=1:19.0-63 \
+      clang-19=1:19.1.7-3+b1 \
+ && rm -rf /var/lib/apt/lists/*

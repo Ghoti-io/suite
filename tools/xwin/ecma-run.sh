@@ -1,6 +1,9 @@
 #!/bin/bash
 # Cross-builds lang-ecmascript for win64 and runs it under the host's wine.
 #
+# M1_COMPILER=clang (with M1_IN_IMAGE, in Containerfile.wine-clang's image) builds it all with clang. The gcc run
+# wants that image too: check-result-mixing compiles with clang as well and fails where there is none.
+#
 #   suite/tools/xwin/ecma-run.sh [scratch-dir]       (default /tmp/xwin-ecma)
 #   M1_IN_IMAGE=1 suite/tools/xwin/ecma-run.sh /w     inside Containerfile.wine's image
 #
@@ -52,13 +55,13 @@ grep -vi fontconfig "$W/logs/deps.log"
 
 echo "== $LIB"
 # Every gate of the library's own TEST_GATES, so that a new one is run here without an edit, but:
-# check-rule-codes, which compares the registry with the repository's history and so needs git, which the
-# container lacks; the torture, mark-torture and weak-poison arms and the sanitizer build, which are runs of the
+# check-rule-codes and check-catalog, which compare a registry with the repository's history and so need git,
+# which the container lacks; the torture, mark-torture and weak-poison arms and the sanitizer build, which are runs of the
 # collector and of a sanitizer that this gate does not have; check-tsan-agents, ThreadSanitizer being Linux
 # only; and check-planted-patches, which needs patch(1), lacking in the container, and reads only patch files and
-# sources that are the same on every target (the host's own `make test` runs all seven).
+# sources that are the same on every target (the host's own `make test` runs them all).
 # GLECMA_TEST_SLOW is for the emulated runs (smaller sweeps).
-NOT_HERE="check-rule-codes test-torture test-mark-torture test-weak-poison check-sanitizer-build check-tsan-agents check-planted-patches"
+NOT_HERE="check-rule-codes check-catalog test-torture test-mark-torture test-weak-poison check-sanitizer-build check-tsan-agents check-planted-patches"
 ALL_GATES=$(sed -n 's/^TEST_GATES ?= //p' "$W/$LIB/Makefile")
 [ -n "$ALL_GATES" ] || { echo "ecma-run: the library's Makefile has no TEST_GATES line" >&2; exit 2; }
 GATES=

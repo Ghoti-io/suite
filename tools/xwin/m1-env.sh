@@ -12,6 +12,18 @@ for p in gcc g++ ar ranlib objdump nm strip windres dlltool; do
 done
 ln -sf /usr/bin/$T-gcc $SHIM/cc
 ln -sf /usr/bin/$T-g++ $SHIM/c++
+# M1_COMPILER=clang: clang for the same target, on the same mingw headers, libraries and start files, in an
+# image that has it (Containerfile.wine-clang). The links are removed first: writing through one would write
+# the toolchain's own file.
+if [ "${M1_COMPILER:-gcc}" = clang ]; then
+  command -v clang >/dev/null || { echo "m1-env: M1_COMPILER=clang and this image has no clang" >&2; exit 2; }
+  for p in gcc cc g++ c++; do
+    case $p in *++) c=$(command -v clang++) ;; *) c=$(command -v clang) ;; esac
+    rm -f $SHIM/$p
+    printf '#!/bin/sh\nexec %s --target=%s "$@"\n' "$c" "$T" > $SHIM/$p
+    chmod +x $SHIM/$p
+  done
+fi
 cat > $SHIM/uname <<'U'
 #!/bin/sh
 case "$1" in -s|"") echo MINGW64_NT-10.0-26100;; -m) echo x86_64;; *) exec /usr/bin/uname "$@";; esac

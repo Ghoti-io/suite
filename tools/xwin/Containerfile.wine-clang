@@ -1,0 +1,14 @@
+# The clang arm of the Windows cross gate: clang 19 on top of
+# localhost/ghoti-xwin-wine:deb13-mingw-win32-wine10 (Containerfile.wine).  A child
+# image, so that the parent's tag keeps naming what it named and building this
+# downloads clang alone.  clang builds with --target=x86_64-w64-mingw32 and takes
+# the headers, libraries and start files from the parent's mingw toolchain.
+#
+# Tag ghoti-xwin-wine:deb13-mingw-win32-wine10-clang19.
+FROM localhost/ghoti-xwin-wine:deb13-mingw-win32-wine10
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      clang=1:19.0-63 \
+      clang-19=1:19.1.7-3+b1 \
+ && rm -rf /var/lib/apt/lists/*
