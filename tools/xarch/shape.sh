@@ -219,6 +219,9 @@ case "$B" in /*) ;; *) echo "shape.sh: B must be absolute, got '$B'" >&2; exit 2
 rm -rf "$B"; mkdir -p "$B"
 make -s -C "$ROOT/libs/cutil" BUILD_DIR="$B/gen/cutil" "$B/gen/cutil/include/ghoti.io/cutil/libver_gen.h" > "$B/gen-cutil.log" 2>&1 \
   || { echo "shape.sh: could not write cutil's libver_gen.h (see $B/gen-cutil.log)" >&2; exit 2; }
+# cutil's other generated header names the types of 4 and 8 bytes, which are these on every target here.
+sed 's/FLOAT32/float/; s/FLOAT64/double/' "$ROOT/libs/cutil/src/float.h.template" > "$B/gen/cutil/include/ghoti.io/cutil/float.h" \
+  || { echo "shape.sh: could not write cutil's float.h" >&2; exit 2; }
 make -s -C "$ROOT/libs/color" SKIP_DEP_CHECK=1 BUILD_DIR="$B/gen/color" "$B/gen/color/generated/ghoti.io/color/libver_gen.h" > "$B/gen-color.log" 2>&1 \
   || { echo "shape.sh: could not write color's libver_gen.h (see $B/gen-color.log)" >&2; exit 2; }
 # color's profile code digests with security's MD5, which wipes its state with secret.c.
@@ -1046,7 +1049,7 @@ cpu_run() {
   shift 4
   # shellcheck disable=SC2086
   "$cc" $CPUFLAGS "$@" "$CPU/tools/corpus-hash.c" $(find "$CPU/src" -name '*.c' | sort) $(find "$ROOT/libs/shape-scene/src" -name '*.c' | sort) \
-    $(find "$GEOM/src" -name '*.c' | sort) "$MATH"/src/elementary/*.c "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" \
+    $(find "$GEOM/src" -name '*.c' | sort) "$MATH"/src/elementary/*.c "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" "$ROOT/libs/cutil/src/utf.c" \
     $(find "$ROOT/libs/color/src" -name '*.c' | sort) $SECURITY_SOURCES "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" "$ROOT/libs/image/src/core/color_desc.c" "$ROOT/libs/image/src/core/struct_header.c" \
     -o "$B/cpu-$tag-$triple" 2> "$B/cpu-$tag-$triple.err" || return 1
   xarch_run "$triple" "$qemu" "$B/cpu-$tag-$triple" > "$B/cpu-$tag-$triple.txt" 2>> "$B/cpu-$tag-$triple.err" || return 1
@@ -1271,7 +1274,7 @@ scene_run() {
   shift 4
   # shellcheck disable=SC2086
   "$cc" $SCFLAGS "$@" "$SCENE/tools/corpus-hash.c" $(find "$SCENE/src" -name '*.c' | sort) $(find "$GEOM/src" -name '*.c' | sort) "$MATH"/src/elementary/*.c \
-    "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" $(find "$ROOT/libs/color/src" -name '*.c' | sort) $SECURITY_SOURCES \
+    "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" "$ROOT/libs/cutil/src/utf.c" $(find "$ROOT/libs/color/src" -name '*.c' | sort) $SECURITY_SOURCES \
     "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" \
     "$ROOT/libs/image/src/core/color_desc.c" "$ROOT/libs/image/src/core/struct_header.c" -o "$B/scene-$tag-$triple" 2> "$B/scene-$tag-$triple.err" || return 1
   xarch_run "$triple" "$qemu" "$B/scene-$tag-$triple" > "$B/scene-$tag-$triple.txt" 2>> "$B/scene-$tag-$triple.err" || return 1
@@ -1398,7 +1401,7 @@ font_build() {
   # The program's main: the provider's probe, or (section 10, FONT_MAIN) the success scene.
   # shellcheck disable=SC2086
   { echo "${FONT_MAIN:-$FONT/tools/scene-hash.c}"; find "$FONT/src" "$CPU/src" "$SCENE/src" "$GEOM/src" -name '*.c' | sort;
-    ls "$MATH"/src/elementary/*.c; echo "$ROOT/libs/cutil/src/allocator.c"; echo "$ROOT/libs/cutil/src/atomic.c";
+    ls "$MATH"/src/elementary/*.c; echo "$ROOT/libs/cutil/src/allocator.c"; echo "$ROOT/libs/cutil/src/atomic.c"; echo "$ROOT/libs/cutil/src/utf.c";
     echo "$ROOT/libs/cutil/src/file.c"; find "$ROOT/libs/color/src" -name '*.c' | sort; printf '%s\n' $SECURITY_SOURCES; echo "$ROOT/libs/image/src/raster/raster.c";
     echo "$ROOT/libs/image/src/core/color_desc.c"; echo "$ROOT/libs/image/src/core/struct_header.c";
     echo "$ROOT/libs/image/src/core/allocator.c"; echo "$ROOT/libs/image/src/core/budget.c"; } > "$objs/sources"

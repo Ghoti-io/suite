@@ -199,8 +199,11 @@ CUTIL="$ROOT/libs/cutil"
 rm -rf "$W/cutil"
 mkdir -p "$W/cutil/src" "$W/cutil/gen"
 cp -r "$CUTIL/include" "$W/cutil/include"
-cp "$CUTIL/src/allocator.c" "$CUTIL/src/atomic.c" "$W/cutil/src/"
+cp "$CUTIL/src/allocator.c" "$CUTIL/src/atomic.c" "$CUTIL/src/utf.c" "$W/cutil/src/"
 make -s -C "$CUTIL" BUILD_DIR="$W/cutil/gen" "$W/cutil/gen/include/ghoti.io/cutil/libver_gen.h" > "$W/logs/cutil-libver.log" 2>&1 || { echo "shape.sh: cutil libver_gen.h failed (see $W/logs/cutil-libver.log)" >&2; exit 2; }
+# cutil's other generated header names the types of 4 and 8 bytes, which are these on every target here.
+sed 's/FLOAT32/float/; s/FLOAT64/double/' "$CUTIL/src/float.h.template" > "$W/cutil/gen/include/ghoti.io/cutil/float.h" \
+  || { echo "shape.sh: cutil float.h failed" >&2; exit 2; }
 # color's headers, its generated libver_gen.h and its sources: the scene names its types and calls
 # gcol_gamut_identify, and image's description check, which raster.c calls, reads profiles and curves with color.
 COLOR="$ROOT/libs/color"
