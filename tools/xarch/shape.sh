@@ -192,6 +192,12 @@ SHAPE_DEP_INCLUDES=${SHAPE_DEP_INCLUDES--I$HERE/shape-stubs -I$ROOT/libs/math/in
 # not meet in one translation unit, because the real headers rename the stand-in's names.
 # shape-scene also names `color`'s types (a color description, the gamut names) and calls gcol_gamut_identify (Corey's story 12),
 # so its sources see color's headers, with the generated header written into $B/gen/color, and the probe is linked with
+# What the probes reach of security: color's profile code digests with MD5, font keys a scene's face by SHA-256, and both
+# wipe what they leave with secret.c and core's clears.
+SECURITY_SOURCES=""
+for f in md5/md5 sha256/sha256 secret/secret core/stack_clear core/registers core/registers_x86 core/registers_a64; do
+  SECURITY_SOURCES="$SECURITY_SOURCES $ROOT/libs/security/src/$f.c"
+done
 # color's sources: the sink names color's gamuts, and image's description check reads with color.
 # Since story 13a a sink's target names `image`'s raster and the test sink stamps one, so the scene's sources see image's
 # headers (generated header in $B/gen/image) and the probe is linked with image's raster.c and what it calls.
@@ -1041,7 +1047,7 @@ cpu_run() {
   # shellcheck disable=SC2086
   "$cc" $CPUFLAGS "$@" "$CPU/tools/corpus-hash.c" $(find "$CPU/src" -name '*.c' | sort) $(find "$ROOT/libs/shape-scene/src" -name '*.c' | sort) \
     $(find "$GEOM/src" -name '*.c' | sort) "$MATH"/src/elementary/*.c "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" \
-    $(find "$ROOT/libs/color/src" -name '*.c' | sort) "$ROOT/libs/security/src/md5/md5.c" "$ROOT/libs/security/src/secret/secret.c" "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" "$ROOT/libs/image/src/core/color_desc.c" "$ROOT/libs/image/src/core/struct_header.c" \
+    $(find "$ROOT/libs/color/src" -name '*.c' | sort) $SECURITY_SOURCES "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" "$ROOT/libs/image/src/core/color_desc.c" "$ROOT/libs/image/src/core/struct_header.c" \
     -o "$B/cpu-$tag-$triple" 2> "$B/cpu-$tag-$triple.err" || return 1
   xarch_run "$triple" "$qemu" "$B/cpu-$tag-$triple" > "$B/cpu-$tag-$triple.txt" 2>> "$B/cpu-$tag-$triple.err" || return 1
   awk '/^shape-cpu.hash/{h=$2} /^shape-cpu.count/{c=$2} /^shape-cpu.render-hash/{rh=$2} /^shape-cpu.render-count/{rc=$2}
@@ -1265,7 +1271,7 @@ scene_run() {
   shift 4
   # shellcheck disable=SC2086
   "$cc" $SCFLAGS "$@" "$SCENE/tools/corpus-hash.c" $(find "$SCENE/src" -name '*.c' | sort) $(find "$GEOM/src" -name '*.c' | sort) "$MATH"/src/elementary/*.c \
-    "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" $(find "$ROOT/libs/color/src" -name '*.c' | sort) "$ROOT/libs/security/src/md5/md5.c" "$ROOT/libs/security/src/secret/secret.c" \
+    "$ROOT/libs/cutil/src/allocator.c" "$ROOT/libs/cutil/src/atomic.c" $(find "$ROOT/libs/color/src" -name '*.c' | sort) $SECURITY_SOURCES \
     "$ROOT/libs/image/src/raster/raster.c" "$ROOT/libs/image/src/core/allocator.c" "$ROOT/libs/image/src/core/budget.c" \
     "$ROOT/libs/image/src/core/color_desc.c" "$ROOT/libs/image/src/core/struct_header.c" -o "$B/scene-$tag-$triple" 2> "$B/scene-$tag-$triple.err" || return 1
   xarch_run "$triple" "$qemu" "$B/scene-$tag-$triple" > "$B/scene-$tag-$triple.txt" 2>> "$B/scene-$tag-$triple.err" || return 1
@@ -1393,7 +1399,7 @@ font_build() {
   # shellcheck disable=SC2086
   { echo "${FONT_MAIN:-$FONT/tools/scene-hash.c}"; find "$FONT/src" "$CPU/src" "$SCENE/src" "$GEOM/src" -name '*.c' | sort;
     ls "$MATH"/src/elementary/*.c; echo "$ROOT/libs/cutil/src/allocator.c"; echo "$ROOT/libs/cutil/src/atomic.c";
-    echo "$ROOT/libs/cutil/src/file.c"; find "$ROOT/libs/color/src" -name '*.c' | sort; echo "$ROOT/libs/security/src/md5/md5.c"; echo "$ROOT/libs/security/src/secret/secret.c"; echo "$ROOT/libs/image/src/raster/raster.c";
+    echo "$ROOT/libs/cutil/src/file.c"; find "$ROOT/libs/color/src" -name '*.c' | sort; printf '%s\n' $SECURITY_SOURCES; echo "$ROOT/libs/image/src/raster/raster.c";
     echo "$ROOT/libs/image/src/core/color_desc.c"; echo "$ROOT/libs/image/src/core/struct_header.c";
     echo "$ROOT/libs/image/src/core/allocator.c"; echo "$ROOT/libs/image/src/core/budget.c"; } > "$objs/sources"
   # One object per source, named by its path so that two libraries' raster.c do not meet.

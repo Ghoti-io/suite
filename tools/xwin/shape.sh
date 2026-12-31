@@ -264,9 +264,9 @@ for lib in font compress security unicode; do
   [ "$lib" = font ] || { rm -rf "$W/$lib"; mkdir -p "$W/$lib"; cp -r "$ROOT/libs/$lib/include" "$W/$lib/include"; }
   make -s -C "$ROOT/libs/$lib" SKIP_DEP_CHECK=1 BUILD_DIR="$W/$lib/gen" "$W/$lib/gen/generated/ghoti.io/$lib/libver_gen.h" > "$W/logs/$lib-libver.log" 2>&1 || { echo "shape.sh: $lib libver_gen.h failed (see $W/logs/$lib-libver.log)" >&2; exit 2; }
 done
-# color's profile code digests with security's MD5, which wipes its state with secret.c.
+# color's profile code digests with security's MD5 and font with its SHA-256; both wipe what they leave with secret and core.
 mkdir -p "$W/security/src"
-cp "$ROOT/libs/security/src/md5/md5.c" "$ROOT/libs/security/src/secret/secret.c" "$W/security/src/"
+cp -r "$ROOT/libs/security/src/md5" "$ROOT/libs/security/src/sha256" "$ROOT/libs/security/src/secret" "$ROOT/libs/security/src/core" "$W/security/src/"
 # The success scene (story 16): font's example program, the pinned font and the committed output.
 SUCCESS="$ROOT/suite/tools/shape-success"
 SUCCESS_FONT=${SUCCESS_FONT:-$SUCCESS/data/DejaVuSans.ttf}
