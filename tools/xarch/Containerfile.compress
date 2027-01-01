@@ -1,0 +1,57 @@
+# compress's cross-architecture image: ghoti-xarch-archive:sid-gcc16-gtest with
+# the reference libraries its tests check against, built for each target.
+# Tag ghoti-xarch-compress:sid-gcc16-gtest-refs.
+#
+# The tests load liblzma, libbz2, liblz4 and brotli at run time and compare compress's
+# streams with theirs, so a target without them cannot run those tests.  Debian
+# sid does not carry every one of these targets as a multiarch architecture, so
+# each library is built from the distribution's source, as googletest is in the
+# parent.  The source comes from the parent's dated snapshot.
+#
+# The zstd program and pyzstd are references too, but they are run rather than
+# loaded, so the build host's own copies serve every target.  sid has no pyzstd
+# package, so it comes from PyPI at the versions compress's own reference image
+# pins (tools/oracle/containers/refs there).
+#
+# They are installed into /opt/<target>/lib; compress.sh puts that directory on
+# the foreign program's library path.
+FROM localhost/ghoti-xarch-archive:sid-gcc16-gtest
+
+RUN set -eux; \
+    sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends zstd python3-pip; \
+    printf 'backports.zstd==1.7.0\n' > /tmp/constraints; \
+    pip install --no-cache-dir --break-system-packages -c /tmp/constraints pyzstd==0.19.1; \
+    python3 -c 'import pyzstd; pyzstd.SeekableZstdFile; pyzstd.train_dict'; \
+    mkdir -p /tmp/refs; cd /tmp/refs; \
+    apt-get source xz-utils bzip2 brotli lz4; \
+    xz=$(echo /tmp/refs/xz-utils-*/); bz=$(echo /tmp/refs/bzip2-*/); br=$(echo /tmp/refs/brotli-*/); lz=$(echo /tmp/refs/lz4-*/); \
+    for t in i686 s390x powerpc sparc64; do \
+      cc=$t-linux-gnu-gcc; d=/opt/$t/lib; mkdir -p $d /tmp/refs/build-$t; \
+      cd /tmp/refs/build-$t; \
+      "$xz/configure" --host=$t-linux-gnu --prefix=/opt/$t --disable-static \
+        --disable-doc --disable-nls --disable-xz --disable-xzdec \
+        --disable-lzmadec --disable-lzmainfo --disable-scripts >/dev/null; \
+      make -j4 -C src/liblzma install >/dev/null; \
+      cp -r "$bz" bz; \
+      make -C bz -f Makefile-libbz2_so CC=$cc >/dev/null; \
+      cp bz/libbz2.so.1.0.* $d/; \
+      ln -sf "$(basename $d/libbz2.so.1.0.*)" $d/libbz2.so.1.0; \
+      $cc -O2 -fPIC -shared -I"$br/c/include" -Wl,-soname,libbrotlicommon.so.1 \
+        "$br"/c/common/*.c -o $d/libbrotlicommon.so.1; \
+      $cc -O2 -fPIC -shared -I"$br/c/include" -Wl,-soname,libbrotlidec.so.1 \
+        "$br"/c/dec/*.c $d/libbrotlicommon.so.1 -o $d/libbrotlidec.so.1; \
+      $cc -O2 -fPIC -shared -I"$br/c/include" -Wl,-soname,libbrotlienc.so.1 \
+        "$br"/c/enc/*.c $d/libbrotlicommon.so.1 -lm -o $d/libbrotlienc.so.1; \
+      $cc -O2 -fPIC -shared -Wl,-soname,liblz4.so.1 "$lz"/lib/*.c -o $d/liblz4.so.1; \
+      for f in liblz4.so.1 liblzma.so.5 libbz2.so.1.0 libbrotlicommon.so.1 libbrotlidec.so.1 libbrotlienc.so.1; do \
+        test -e $d/$f; \
+        test "$($t-linux-gnu-readelf -h $d/$f | sed -n 's/^ *Machine: *//p')" \
+           = "$(echo 'int x;' | $cc -x c -c - -o /tmp/refs/m.o && $t-linux-gnu-readelf -h /tmp/refs/m.o | sed -n 's/^ *Machine: *//p')"; \
+      done; \
+      cd /tmp/refs; rm -rf build-$t; \
+    done; \
+    rm -rf /tmp/refs /var/lib/apt/lists/*
+
+WORKDIR /work

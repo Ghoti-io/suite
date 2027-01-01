@@ -928,3 +928,16 @@ podman run --rm -v "$PWD:/work:ro,z" -v /tmp/xnet:/scratch:z \
 `NET_XARCH_TESTS` selects test programs by name, `NET_XARCH_PARTS="tests fuzz
 plants"` leaves parts out, and `NET_XARCH_JOBS` is how many programs run at
 once. qemu-user is not hardware, and the kernel and its sockets are the host's.
+
+## compress: `compress.sh` and `Containerfile.compress`
+
+`compress.sh i686|s390x|powerpc|sparc64|all` builds cutil, security and
+compress for the target and runs every compress test program under qemu-user.
+The tests compare compress's streams with those of liblzma, libbz2,
+liblz4, brotli and zstd. The image has the libraries that are loaded at run time
+built for each target, and the host's own `zstd` and pyzstd. Build `Containerfile.archive`'s image first, then this one over it, on
+a large build host:
+
+```bash
+podman build -t localhost/ghoti-xarch-compress:sid-gcc16-gtest-refs -f suite/tools/xarch/Containerfile.compress suite/tools/xarch
+```
