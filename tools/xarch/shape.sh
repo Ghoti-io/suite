@@ -69,6 +69,12 @@
 #      only is seen.  A fixture calling __builtin_sin on each target must be
 #      refused, naming sin.
 #
+#      Math's exp_log_fused.c and trig_fused.c hold the copies compiled for x86-64's fused
+#      multiply-add and are empty on every other target, and check-libm.sh refuses an object with no
+#      symbols.  So on those targets these two objects, by name, are left out of its list and must
+#      have no symbol at all; on x86-64 they are read with the rest.  Planted on each target: one of
+#      them with a symbol, and an empty object under another name, are refused.
+#
 #   6. The shape-geometry hash gate (CAP-2, CAP-13, AD-17).  libs/shape-geometry/
 #      tools/corpus-hash.c, built with every src/*/*.c of the library and the
 #      cutil allocator stand-in in shape-stubs, must print the hash committed in
@@ -757,6 +763,29 @@ nm_of() {
     *) echo "$1-nm" ;;
   esac
 }
+# Math's copies for x86-64's fused multiply-add: empty objects on every other target.
+MATH_FUSED="exp_log_fused.c trig_fused.c"
+# math_fused_empty TRIPLE OBJECT -> 0 if OBJECT is one of them and TRIPLE is a target where it is meant to be empty.
+math_fused_empty() {
+  local n
+  [ "$1" = x86_64-linux-gnu ] && return 1
+  for n in $MATH_FUSED; do
+    [ "$(basename "$2")" = "elementary_$n.o" ] && return 0
+  done
+  return 1
+}
+# no_symbols NM OBJECT -> 0 if NM can read OBJECT and finds nothing in it; says what is wrong otherwise.
+no_symbols() {
+  local syms
+  syms=$("$1" "$2" 2> /dev/null) || { echo "$1 cannot read $2"; return 1; }
+  [ -z "$syms" ] || { echo "$2 is meant to be empty and has symbols: $(echo "$syms" | awk '{print $NF}' | tr '\n' ' ')"; return 1; }
+}
+for n in $MATH_FUSED; do
+  if [ ! -f "$ROOT/libs/math/src/elementary/$n" ]; then
+    echo "   FAIL  math: src/elementary/$n does not exist, so its exclusion is stale"
+    status=1
+  fi
+done
 while IFS='|' read -r triple cc qemu desc; do
   triple=$(echo "$triple" | tr -d ' '); cc=$(echo "$cc" | tr -d ' ')
   [ -z "$triple" ] && continue
@@ -779,6 +808,12 @@ while IFS='|' read -r triple cc qemu desc; do
           -c "$src" -o "$o" 2> "$o.err"; then
           echo "   FAIL  $triple $opt: cannot build $src (see $o.err)"
           ok=0; status=1
+        elif [ "$l" = math ] && math_fused_empty "$triple" "$o"; then
+          if ! out=$(no_symbols "$nmt" "$o"); then
+            echo "   FAIL  $triple $opt: $out"
+            status=1
+          fi
+          continue
         fi
         objs="$objs $o"
       done < <(find "$ROOT/libs/$l/src" -name '*.c' | sort)
@@ -805,6 +840,49 @@ while IFS='|' read -r triple cc qemu desc; do
   else
     echo "$out" | sed 's/^/   | /'
     echo "   FAIL  planted: the libm gate refused the $triple fixture without naming sin"
+    status=1
+  fi
+  # The exclusion of math's fused copies: only by name, only where they are empty, and only while they are.
+  mkdir -p "$B/libm-fused/$triple"
+  printf 'typedef int nothing_here;\n' > "$B/libm-fused/empty.c"
+  for n in $MATH_FUSED; do
+    o="$B/libm-fused/$triple/elementary_$n.o"
+    cp "$B/libm-plant-$triple.o" "$o"
+    if [ "$triple" = x86_64-linux-gnu ]; then
+      if math_fused_empty "$triple" "$o"; then
+        echo "   FAIL  control: $n is left out of the libm gate on $triple, where it has code"
+        status=1
+      else
+        echo "   ok    control: $n is not left out on $triple, where it has code"
+      fi
+    elif ! math_fused_empty "$triple" "$o"; then
+      echo "   FAIL  control: $n is not recognized on $triple"
+      status=1
+    elif out=$(no_symbols "$nmt" "$o"); then
+      echo "   FAIL  planted: $n with a symbol passed as empty on $triple"
+      status=1
+    elif echo "$out" | grep -q "elementary_$n.o is meant to be empty and has symbols:.*sin"; then
+      echo "   ok    planted: $n with a symbol is refused on $triple, naming it"
+    else
+      echo "$out" | sed 's/^/   | /'
+      echo "   FAIL  planted: $n with a symbol was refused on $triple without being named"
+      status=1
+    fi
+  done
+  o="$B/libm-fused/$triple/elementary_plant_empty.c.o"
+  # shellcheck disable=SC2086
+  "$cc" -std=c17 -O2 $fpf -c "$B/libm-fused/empty.c" -o "$o" 2> "$o.err"
+  if math_fused_empty "$triple" "$o"; then
+    echo "   FAIL  planted: an empty object under another name is left out on $triple"
+    status=1
+  elif out=$(NM="$nmt" "$GATEL" "$o" 2>&1); then
+    echo "   FAIL  planted: an empty object under another name passed the libm gate on $triple"
+    status=1
+  elif echo "$out" | grep -q 'read no symbols from .*elementary_plant_empty'; then
+    echo "   ok    planted: an empty object under another name is refused on $triple, naming it"
+  else
+    echo "$out" | sed 's/^/   | /'
+    echo "   FAIL  planted: the empty object was refused on $triple without being named"
     status=1
   fi
 done <<EOT
