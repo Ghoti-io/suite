@@ -118,7 +118,7 @@ for t in $APPS/test*.exe; do
   # `make test` runs a test program from the library's root, and the Defiant libraries' tests that read the
   # library's own headers and sources look for them there, as do the tests of the layout libraries and of
   # lang-ecmascript for their data; the others have always run from the apps directory.
-  rundir=$APPS; case $l in defiant-*|layout|layout-inline|lang-ecmascript) rundir=/w/$l ;; esac
+  rundir=$APPS; case $l in defiant-*|layout|layout-inline|lang-ecmascript|cutil|unicode|chron|locale|regex) rundir=/w/$l ;; esac
   # lang-ecmascript's allocation-failure sweeps take longer than 1200 s each under wine.
   limit=1200; [ "$l" = lang-ecmascript ] && limit=10800
   if [ "$l/$(basename "$t")" = lang-wasm/testSpec_suite.exe ]; then

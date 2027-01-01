@@ -119,3 +119,6 @@ security testMlkem Sets/Mlkem.GeneratorFailureWipesEveryOutput/Mlkem768 the gene
 security testMlkem Sets/Mlkem.GeneratorFailureWipesEveryOutput/Mlkem1024 the generator is replaced through the Linux getrandom
 security testMlkem MlkemStack.NoSecretIsLeftOnTheStack needs a pthread stack the test owns
 security testStack_scan StackScan.SeesWhatACallLeavesAtEveryDepth needs a pthread stack the test owns, and ASan moves locals off it
+unicode testBounded Probe.LinuxOnly the page probe needs mprotect
+chron testClock Tick.TheContinuousCounterHasCountedAtLeastAsMuchAsTheOther the host has not suspended since boot, so the two counters show no gap
+chron testLeap LeapFile.ATzdirCopyThatCannotBeOpenedFallsThroughAsAMissingOneDoes no mode bit makes a file unreadable on Windows

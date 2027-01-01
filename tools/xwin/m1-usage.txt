@@ -26,3 +26,9 @@ security rsa_crypt
 security rsa_verify
 security scrypt
 security x25519
+chron timestamp
+regex iregexp_jsonpath
+regex json_schema_pattern
+regex posix_stream
+regex python_split
+regex vim_substitute
