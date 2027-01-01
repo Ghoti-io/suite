@@ -7,6 +7,7 @@
 #
 #   core.sh i686         32-bit x86 (4-aligned int64_t, 32-bit time_t and uintptr_t), qemu-i386
 #   core.sh s390x        s390x (64-bit, BIG-endian), qemu-s390x: the image of Containerfile.text-be
+#   core.sh powerpc      32-bit powerpc (BIG-endian), qemu-ppc: the image of Containerfile.core-ppc
 #   core.sh aarch64      AArch64 (64-bit, little-endian), qemu-aarch64
 #
 # In the image of Containerfile.text (or text-be for s390x), with the source tree at /work (read-only)
@@ -32,7 +33,8 @@ case "$ARCH" in
   aarch64) TRIPLE=aarch64-linux-gnu; QEMU=qemu-aarch64; SYSROOT=/usr/aarch64-linux-gnu; WORD=64 ;;
   i686)    TRIPLE=i686-linux-gnu;    QEMU=qemu-i386;    SYSROOT=/usr/i686-linux-gnu;    WORD=32 ;;
   s390x)   TRIPLE=s390x-linux-gnu;   QEMU=qemu-s390x;   SYSROOT=/usr/s390x-linux-gnu;   WORD=64 ;;
-  *) echo "usage: core.sh aarch64|i686|s390x" >&2; exit 2 ;;
+  powerpc) TRIPLE=powerpc-linux-gnu; QEMU=qemu-ppc;     SYSROOT=/usr/powerpc-linux-gnu; WORD=32 ;;
+  *) echo "usage: core.sh aarch64|i686|s390x|powerpc" >&2; exit 2 ;;
 esac
 WORK="${WORK:-/work}"
 S="${SCRATCH:-/scratch}/$ARCH"
@@ -47,7 +49,7 @@ LIB="${2:-runtime-core}"
 case "$LIB" in
   runtime-core) STACK="cutil runtime-core" ;;
   runtime-heap) STACK="cutil runtime-core runtime-heap" ;;
-  *) echo "usage: core.sh aarch64|i686|s390x [runtime-core|runtime-heap]" >&2; exit 2 ;;
+  *) echo "usage: core.sh aarch64|i686|s390x|powerpc [runtime-core|runtime-heap]" >&2; exit 2 ;;
 esac
 
 fail() { printf '\ncore.sh: FAIL: %s\n' "$*" >&2; exit 1; }
@@ -69,6 +71,7 @@ elf_ok() { # path
     aarch64) [[ "$re" == *AArch64* && "$fe" == *"ARM aarch64"* ]] ;;
     i686)    [[ "$re" == *"Intel 80386"* && "$fe" == *"Intel i386"* ]] ;;
     s390x)   [[ "$re" == *"IBM S/390"* && "$fe" == *"IBM S/390"* && "$fe" == *"MSB"* ]] ;;
+    powerpc) [[ "$re" == PowerPC && "$fe" == *"32-bit MSB"*"PowerPC"* ]] ;;
   esac
 }
 

@@ -1,0 +1,35 @@
+# Builds runtime-core and runtime-heap for a 32-bit BIG-ENDIAN target (powerpc) and runs their test
+# programs under qemu-ppc (core.sh powerpc).
+#
+# It adds to ghoti-xarch:deb13 (the cross C compilers and qemu-user) a C++ cross compiler for powerpc
+# and its libstdc++, pkg-config, make, python3, rsync, and a googletest and a gtest_main built for
+# powerpc from the distribution's source, with their pkg-config files in /opt/powerpc/lib/pkgconfig.
+#
+# The tag names what is inside.  Never :latest.
+FROM localhost/ghoti-xarch:deb13
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      g++-powerpc-linux-gnu \
+      libstdc++-14-dev-powerpc-cross \
+      binutils-powerpc-linux-gnu \
+      pkg-config make python3 rsync libgtest-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    t=powerpc; d=/opt/$t; mkdir -p $d/lib/pkgconfig /tmp/gtest-build; cd /tmp/gtest-build; \
+    for f in gtest-all gtest_main; do \
+      $t-linux-gnu-g++ -std=c++17 -O1 -fPIC \
+        -I/usr/src/googletest/googletest \
+        -I/usr/src/googletest/googletest/include \
+        -c /usr/src/googletest/googletest/src/$f.cc -o $f.o; \
+    done; \
+    $t-linux-gnu-ar rcs $d/lib/libgtest.a gtest-all.o; \
+    $t-linux-gnu-ar rcs $d/lib/libgtest_main.a gtest_main.o; \
+    printf "Name: gtest\nDescription: googletest for $t\nVersion: 0\nLibs: -L$d/lib -lgtest -pthread\nCflags: -I/usr/src/googletest/googletest/include\n" \
+      > $d/lib/pkgconfig/gtest.pc; \
+    printf "Name: gtest_main\nDescription: googletest main for $t\nVersion: 0\nRequires: gtest\nLibs: -L$d/lib -lgtest_main\nCflags: -I/usr/src/googletest/googletest/include\n" \
+      > $d/lib/pkgconfig/gtest_main.pc; \
+    rm -rf /tmp/gtest-build
+
+WORKDIR /work
