@@ -10,6 +10,9 @@
 #   core.sh powerpc      32-bit powerpc (BIG-endian), qemu-ppc: the image of Containerfile.core-ppc
 #   core.sh aarch64      AArch64 (64-bit, little-endian), qemu-aarch64
 #
+# A second argument of cutil, unicode, chron, locale or regex runs that library's tests the same way. A
+# library whose tests read fetched data needs it in third_party/ of the tree at /work.
+#
 # In the image of Containerfile.text (or text-be for s390x), with the source tree at /work (read-only)
 # and a scratch directory at /scratch:
 #
@@ -49,7 +52,13 @@ LIB="${2:-runtime-core}"
 case "$LIB" in
   runtime-core) STACK="cutil runtime-core" ;;
   runtime-heap) STACK="cutil runtime-core runtime-heap" ;;
-  *) echo "usage: core.sh aarch64|i686|s390x|powerpc [runtime-core|runtime-heap]" >&2; exit 2 ;;
+  # The libraries beneath them, each with what it is built on.
+  cutil) STACK="cutil" ;;
+  unicode) STACK="cutil unicode" ;;
+  chron) STACK="cutil chron" ;;
+  locale) STACK="cutil unicode chron locale" ;;
+  regex) STACK="cutil unicode regex" ;;
+  *) echo "usage: core.sh aarch64|i686|s390x|powerpc [runtime-core|runtime-heap|cutil|unicode|chron|locale|regex]" >&2; exit 2 ;;
 esac
 
 fail() { printf '\ncore.sh: FAIL: %s\n' "$*" >&2; exit 1; }
@@ -101,34 +110,7 @@ say "  probe: $ARCH ELF, size_t is $((WORD / 8)) bytes under $QEMU, and does not
 heading "Building the stack for $ARCH into $P"
 for lib in $STACK; do
   mkdir -p "$SRC/$lib"
-  rsync -a --exclude build --exclude docs --exclude .git --exclude 'tests/fuzz/corpus/*/*' \
-    --include='*/' "$WORK/libs/$lib/" "$SRC/$lib/"
-done
-for lib in $STACK; do
-  say "-- $lib"
-  if [ "$lib" = cutil ]; then
-    apps="$SRC/cutil/build/linux/release/apps"
-    inc="$SRC/cutil/build/linux/release/include/ghoti.io/cutil"
-    mk cutil build/linux/release/apps/float_identifier >/dev/null 2>&1 || fail "cutil: float_identifier did not build"
-    elf_ok "$apps/float_identifier" || fail "float_identifier is not a $ARCH binary"
-    f32=$($QEMU -L "$SYSROOT" "$apps/float_identifier" 32) || fail "float_identifier 32 failed"
-    f64=$($QEMU -L "$SYSROOT" "$apps/float_identifier" 64) || fail "float_identifier 64 failed"
-    mkdir -p "$inc"
-    sed "s/FLOAT32/$f32/; s/FLOAT64/$f64/" "$SRC/cutil/src/float.h.template" > "$inc/float.h"
-    say "  cutil float.h: $f32 / $f64"
-  fi
-  mk "$lib" -j"$JOBS" all > "$S/build-$lib.log" 2>&1 || { tail -30 "$S/build-$lib.log" >&2; fail "$lib did not build ($S/build-$lib.log)"; }
-  mk "$lib" install >> "$S/build-$lib.log" 2>&1 || { tail -30 "$S/build-$lib.log" >&2; fail "$lib did not install"; }
-done
-n=0
-for so in "$P"/lib/ghoti.io/*.so.*.*.*; do elf_ok "$so" || fail "$so is not a $ARCH object"; n=$((n + 1)); done
-[ "$n" -gt 0 ] || fail "the prefix holds no libraries; the check measured nothing"
-say "  $n installed libraries, each a $ARCH object"
-
-heading "Building the stack for $ARCH into $P"
-for lib in $STACK; do
-  mkdir -p "$SRC/$lib"
-  rsync -a --exclude build --exclude docs --exclude .git --exclude 'tests/fuzz/corpus/*/*' \
+  rsync -a --exclude build --exclude docs --exclude .git \
     --include='*/' "$WORK/libs/$lib/" "$SRC/$lib/"
 done
 for lib in $STACK; do
@@ -158,7 +140,14 @@ sel=$(echo 'print-%: ; @echo $($*)' | make -s --no-print-directory -C "$SRC/$LIB
 say "  $(wc -w <<<"$sel") programs"
 targets=()
 for n in $sel; do targets+=("build/linux/release/apps/$n"); done
-mk "$LIB" -k -j"$JOBS" "${targets[@]}" > "$S/build-tests.log" 2>&1 || { grep -a -E " error|Error [0-9]" "$S/build-tests.log" | head -40 >&2; fail "the test programs did not build ($S/build-tests.log)"; }
+# The target's googletest is built from /usr/src and its .pc names that with -I, so -Werror would apply
+# to googletest's own headers, which it does not to the system's on a native build.
+gtest_inc=/usr/src/googletest/googletest/include
+# The flags above differ from the build's, so cutil would relink float_identifier and then run it,
+# which the build machine cannot: its float.h was made above.
+made=()
+[ "$LIB" != cutil ] || made=(-o build/linux/release/include/ghoti.io/cutil/float.h)
+mk "$LIB" "${made[@]}" -k -j"$JOBS" EXTRA_CXXFLAGS="-isystem $gtest_inc" "${targets[@]}" > "$S/build-tests.log" 2>&1 || { grep -a -E " error|Error [0-9]" "$S/build-tests.log" | head -40 >&2; fail "the test programs did not build ($S/build-tests.log)"; }
 
 heading "Running ($ARCH)"
 dir="$SRC/$LIB/build/linux/release/apps"
